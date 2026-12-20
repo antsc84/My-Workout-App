@@ -84,6 +84,16 @@ button { font: inherit; color: inherit; }
 .checkrow.on { color: var(--muted); }
 .checkrow.on .box { background: var(--good); border-color: var(--good); color: #fff; }
 
+.reason { display: inline-block; margin: 6px 0 2px; padding: 3px 10px; border-radius: 999px; font-size: 14px; font-weight: 700; background: var(--card2); color: var(--muted); }
+.reason.r-bell, .reason.r-reps, .reason.r-band, .reason.r-tempo, .reason.r-level, .reason.r-rounds, .reason.r-metres, .reason.r-beat { background: #173d26; color: #7ee2a0; }
+.reason.r-repeat, .reason.r-grind { background: #3a2f12; color: #f5c451; }
+.reason.r-light { background: #14304f; color: #8cc4ff; }
+.verdict { margin-top: 10px; padding: 12px 14px; border-radius: 12px; font-weight: 700; font-size: 17px; }
+.verdict.up { background: #173d26; color: #9bf0b8; }
+.verdict.repeat { background: #3a2f12; color: #f5c451; }
+.verdict.top, .verdict.info { background: #14304f; color: #a9d2ff; }
+.bigtoggle.grind.on { background: #8a5a00; border-color: #8a5a00; }
+.chip.small { min-height: 46px; font-size: 15px; font-weight: 600; }
 .sug { background: #2b2210; border: 2px solid var(--accent); border-radius: 12px; padding: 10px 12px; margin: 10px 0; }
 .sug p { margin: 0 0 4px; font-weight: 600; }
 

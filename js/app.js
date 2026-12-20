@@ -3,14 +3,15 @@ import {
   DAY_NAMES, TRAINING_DAYS, WEEKDAYS, KINDS, defaultExercises, defaultSettings, todayISO, fmtDate, mondayOf,
   weekOf, isLight, dayFor, exercisesFor, prescription, rxText, intervalBlock, weekdayOf,
 } from './program.js';
-import { newEntry, lastEntry, suggestion, applySuggestion, summary, lastText, performed } from './progress.js';
+import { newEntry, lastEntry, lastNormal, summary, lastText, performed } from './progress.js';
+import { isAuto, ladder, findStep, entryGoal, goalText, applyGoal, verdict, REASONS } from './progression.js';
 import { Timer, intervalSegments, emomSegments, fmtClock, prefs, unlockAudio, sounds } from './timer.js';
 import { toCSV, fromCSV } from './csv.js';
 import { lineChart } from './chart.js';
 
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 const S = { settings: null, exercises: [], sessions: [], retests: [] };
-const ui = { route: 'today', todayDay: null, draft: null, notes: new Set(), retest: null, timer: null };
+const ui = { route: 'today', todayDay: null, draft: null, notes: new Set(), pick: new Set(), retest: null, timer: null };
 
 const $ = (sel) => document.querySelector(sel);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -70,7 +71,7 @@ function ensureEntries(session) {
   const week = weekOf(session.date, S.settings);
   for (const ex of exercisesFor(session.day, week, S.exercises, S.settings)) {
     const e = session.entries[ex.id];
-    if (!e) session.entries[ex.id] = newEntry(ex, week, S.settings, lastEntry(ex.id, session, S.sessions));
+    if (!e) session.entries[ex.id] = newEntry(ex, week, S.settings, lastEntry(ex.id, session, S.sessions), lastNormal(ex.id, session, S.sessions));
     else if (ex.kind === 'checklist') {
       const n = (ex.items || []).length;
       while (e.checked.length < n) e.checked.push(false);
@@ -96,6 +97,11 @@ function bellChips(sid, exId, current) {
     `<button class="chip ${kg === current ? 'on' : ''}" data-act="bell" data-s="${sid}" data-ex="${exId}" data-kg="${kg}">${kg}</button>`).join('')}</div>`;
 }
 
+function bandChips(sid, exId, current) {
+  return `<div class="lbl">Band</div><div class="chips wrap">${(S.settings.bands || []).map((b, i) =>
+    `<button class="chip small ${i === current ? 'on' : ''}" data-act="band" data-s="${sid}" data-ex="${exId}" data-i="${i}">${esc(b)}</button>`).join('')}</div>`;
+}
+
 // ---------------------------------------------------------------- session cards
 function setRows(sid, exId, entry, key, step, unit) {
   const base = `s|${sid}|entries.${exId}.sets`;
@@ -117,7 +123,8 @@ function singleRow(sid, exId, entry, key, step, unit, label) {
 function card(ex, entry, session) {
   const sid = session.id, week = weekOf(session.date, S.settings);
   const last = lastEntry(ex.id, session, S.sessions);
-  const sug = entry.sug ? null : suggestion(ex, last, S.settings);
+  const auto = isAuto(ex);
+  const goal = auto ? entryGoal(ex, entry) : null;
   const nkey = `${sid}:${ex.id}`;
   const side = ex.perSide ? 'each side' : '';
   let body = '';
@@ -127,7 +134,8 @@ function card(ex, entry, session) {
         data-act="check" data-s="${sid}" data-ex="${ex.id}" data-i="${i}"><span class="box">${entry.checked[i] ? '&#10003;' : ''}</span>${esc(it)}</button>`).join('')}</div>`;
       break;
     case 'reps':
-      body = (ex.bell ? bellChips(sid, ex.id, entry.bell) : '') + `<div class="lbl">Reps ${side}</div>` + setRows(sid, ex.id, entry, 'reps', 1, 'reps');
+      body = (ex.bell ? bellChips(sid, ex.id, entry.bell) : '') + (auto && ex.prog?.bands ? bandChips(sid, ex.id, entry.band ?? 0) : '')
+        + `<div class="lbl">Reps ${side}</div>` + setRows(sid, ex.id, entry, 'reps', 1, 'reps');
       break;
     case 'time':
       body = `<div class="lbl">Seconds</div>` + setRows(sid, ex.id, entry, 'sec', 5, 'sec');
@@ -151,9 +159,7 @@ function card(ex, entry, session) {
         + singleRow(sid, ex.id, entry, 'rounds', 1, 'min', 'Minutes completed');
       break;
     case 'complex': {
-      const p = prescription(ex, week, S.settings);
       body = bellChips(sid, ex.id, entry.bell)
-        + `<div class="lbl">Target rounds${p.light ? ' (full week; halved this week)' : ''}</div>${stepper(`s|${sid}|entries.${ex.id}.target`, entry.target, 1)}`
         + singleRow(sid, ex.id, entry, 'rounds', 1, 'rounds', 'Rounds completed');
       break;
     }
@@ -171,16 +177,30 @@ function card(ex, entry, session) {
       break;
     }
   }
+  if (auto && ex.kind !== 'time') {
+    body += `<button class="bigtoggle grind ${entry.grind ? 'on' : ''}" data-act="grind" data-s="${sid}" data-ex="${ex.id}">
+      ${entry.grind ? '&#10003; That was a grind (no progression)' : 'That was a grind'}</button>`;
+    const v = verdict(ex, entry, S.settings);
+    if (v) body += `<div class="verdict ${v.tone}">${esc(v.text)}</div>`;
+  }
   const noteOpen = entry.note || ui.notes.has(nkey);
+  const rx = auto ? goalText(ex, goal, S.settings, entry.light) : rxText(ex, week, S.settings);
+  const reason = auto && entry.reason ? REASONS[entry.reason] : '';
+  let picker = '';
+  if (auto && ex.kind !== 'time') {
+    if (ui.pick.has(nkey)) {
+      const lad = ladder(ex, S.settings); const cur = findStep(lad, goal);
+      picker = `<div class="lbl">Pick a target</div><div class="chips wrap">${lad.map((g, i) =>
+        `<button class="chip small ${i === cur ? 'on' : ''}" data-act="pickstep" data-s="${sid}" data-ex="${ex.id}" data-i="${i}">${esc(goalText(ex, g, S.settings, entry.light))}</button>`).join('')}</div>
+        <button class="link" data-act="pick" data-k="${nkey}">Close</button>`;
+    } else picker = `<button class="link" data-act="pick" data-k="${nkey}">Change target</button>`;
+  }
   return `<section class="card ${performed(entry) ? 'has' : ''}" id="c-${ex.id}">
-    <div class="ch"><h3>${esc(ex.name)}</h3><span class="rx">${esc(rxText(ex, week, S.settings))}</span></div>
+    <div class="ch"><h3>${esc(ex.name)}</h3><span class="rx">${esc(rx)}</span></div>
+    ${reason ? `<p class="reason r-${entry.reason}">${esc(reason)}</p>` : ''}
     ${ex.note ? `<p class="muted">${esc(ex.note)}</p>` : ''}
     ${last ? `<p class="last">${esc(lastText(last, ex))}</p>` : ''}
-    ${sug ? `<div class="sug"><p>${esc(sug.text)}</p>${sug.apply ? `<div class="row">
-      <button class="btn primary" data-act="sugok" data-s="${sid}" data-ex="${ex.id}">Yes</button>
-      <button class="btn" data-act="sugno" data-s="${sid}" data-ex="${ex.id}">Not yet</button></div>`
-      : `<button class="btn" data-act="sugno" data-s="${sid}" data-ex="${ex.id}">OK</button>`}</div>` : ''}
-    ${body}
+    ${body}${picker}
     ${noteOpen ? `<textarea class="note" placeholder="Note" data-bind="s|${sid}|entries.${ex.id}.note">${esc(entry.note)}</textarea>`
       : `<button class="link" data-act="note" data-k="${nkey}">+ Note</button>`}
   </section>`;
@@ -361,6 +381,10 @@ function viewSettings() {
     <div class="chips wrap">${[...st.bells].sort((a, b) => a - b).map((kg) => `<button class="chip on" data-act="bell-del" data-kg="${kg}">${kg} &times;</button>`).join('')}</div>
     <div class="row"><input class="txt" id="newbell" inputmode="decimal" placeholder="Add bell, e.g. 24"><button class="btn" data-act="bell-add">Add</button></div>
   </section>
+  <section class="card"><div class="ch"><h3>Pull-up bands</h3></div>
+    <p class="muted">One per line, most assistance first. Band-assisted pull-ups move to the next band down the list.</p>
+    <textarea class="note tall" data-bind="set|x|bands" data-type="lines">${esc((st.bands || []).join('\n'))}</textarea>
+  </section>
   <section class="card"><div class="ch"><h3>Exercises</h3></div>
     <a class="btn big" href="#program">Edit exercises and prescriptions &rsaquo;</a></section>
   <section class="card"><div class="ch"><h3>Timer</h3></div>
@@ -396,9 +420,27 @@ function viewProgram() {
     }).join('')}`;
 }
 
+function progToggle(x, b, note = '') {
+  return `<div class="lbl">Progression</div>${toggle(b('prog.on'), x.prog.on !== false, 'Automatic progression')}
+    ${note ? `<p class="muted">${note}</p>` : ''}`;
+}
+function listField(bind, label, arr) {
+  return `<div class="lbl">${label}</div><input class="txt" inputmode="decimal" data-bind="${bind}" data-type="nums" value="${esc((arr || []).join(', '))}">`;
+}
+function progFields(x, b) {
+  let f = progToggle(x, b) + `<div class="lbl">Top reps for progression</div>${stepper(b('prog.top'), x.prog.top ?? x.repMax, 1)}
+    <div class="lbl">Reps added per step</div>${stepper(b('prog.step'), x.prog.step ?? 1, 1)}`;
+  if (!x.bell) {
+    f += toggle(b('prog.bands'), !!x.prog.bands, 'Progress through bands (Settings > Bands)')
+      + listField(b('prog.tempos'), 'Lowering tempos in sec, comma separated (blank for none)', x.prog.tempos);
+  }
+  return f + `<p class="muted">Ladder: reps go up by the step to the top, then ${x.bell ? 'the next bell' : x.prog.bands ? 'the next lighter band' : x.prog.tempos?.length ? 'the next slower tempo' : 'it holds'}, starting again at the bottom of the range.</p>`;
+}
+
 function viewExercise(id) {
   const x = exById(id);
   if (!x) return `<p class="pad">Exercise not found. <a href="#program">Back</a></p>`;
+  if (!x.prog) x.prog = {};
   const b = (k) => `x|${id}|${k}`;
   const num = (k, label, step = 1) => `<div class="lbl">${label}</div>${stepper(b(k), x[k], step, 'num')}`;
   const bellSel = (k = 'defaultBell', label = 'Starting bell (kg)') => `<div class="lbl">${label}</div><select class="txt" data-bind="${b(k)}" data-type="num">
@@ -407,14 +449,16 @@ function viewExercise(id) {
   switch (x.kind) {
     case 'reps': f = num('sets', 'Sets') + num('repMin', 'Reps: bottom of range') + num('repMax', 'Reps: top of range')
       + toggle(b('perSide'), x.perSide, 'Per side') + toggle(b('bell'), x.bell, 'Uses a kettlebell') + (x.bell ? bellSel() : '')
-      + `<p class="muted">Bell-up suggestions appear when the top of the range is above the bottom and you hit the top on all sets.</p>`; break;
-    case 'time': f = num('sets', 'Sets'); break;
-    case 'carry': f = num('sets', 'Sets') + num('metres', 'Metres', 5) + toggle(b('perSide'), x.perSide, 'Per side') + bellSel(); break;
+      + progFields(x, b); break;
+    case 'time': f = num('sets', 'Sets') + progToggle(x, b, 'Target: beat your best by 5 sec'); break;
+    case 'carry': f = num('sets', 'Sets') + num('metres', 'Metres', 5) + toggle(b('perSide'), x.perSide, 'Per side') + bellSel()
+      + listField(b('prog.metres'), 'Distance steps (m, comma separated)', x.prog.metres) + progToggle(x, b); break;
     case 'cossack': f = num('sets', 'Sets') + num('reps', 'Reps') + toggle(b('perSide'), x.perSide, 'Per side')
       + `<div class="lbl">Regression levels (one per line, easiest first)</div><textarea class="note tall" data-bind="${b('levels')}" data-type="lines">${esc((x.levels || []).join('\n'))}</textarea>`
-      + bellSel('defaultBell', 'Bell for the last level (kg)'); break;
-    case 'emom': f = num('rounds', 'Minutes') + num('reps', 'Reps per minute') + bellSel(); break;
-    case 'complex': f = num('minRounds', 'Start rounds') + num('maxRounds', 'Max rounds (then go up a bell)') + bellSel(); break;
+      + bellSel('defaultBell', 'Bell for the last level (kg)') + progToggle(x, b); break;
+    case 'emom': f = num('rounds', 'Minutes') + num('reps', 'Reps per minute') + bellSel()
+      + listField(b('prog.reps'), 'Swings-per-minute steps (comma separated)', x.prog.reps) + progToggle(x, b); break;
+    case 'complex': f = num('minRounds', 'Start rounds') + num('maxRounds', 'Max rounds (then go up a bell)') + bellSel() + progToggle(x, b); break;
     case 'cardio': f = num('minutes', 'Target minutes', 5)
       + `<div class="lbl">Types (comma separated)</div><input class="txt" data-bind="${b('modes')}" data-type="list" value="${esc((x.modes || []).join(', '))}">`; break;
     case 'checklist': f = `<div class="lbl">Items (one per line)</div><textarea class="note tall" data-bind="${b('items')}" data-type="lines">${esc((x.items || []).join('\n'))}</textarea>`; break;
@@ -470,7 +514,12 @@ function openTimer(sid, exId) {
     const block = intervalBlock(ex, week, S.settings);
     if (!block) { toast('No interval block set for this week'); return; }
     segs = intervalSegments(block, p.rounds); title = block.name;
-  } else { segs = emomSegments(p.rounds, ex.reps); title = `${ex.name}: ${session.entries[exId].bell}kg`; }
+  } else {
+    const e = session.entries[exId];
+    const g = isAuto(ex) ? entryGoal(ex, e) : null;
+    const mins = g ? (e.light ? Math.max(1, Math.ceil(g.mins / 2)) : g.mins) : p.rounds;
+    segs = emomSegments(mins, g ? g.reps : ex.reps); title = `${ex.name}: ${e.bell}kg`;
+  }
   const el = $('#timer');
   el.innerHTML = `<div class="t-title">${esc(title)}</div>
     <div class="t-label" id="t-label"></div><div class="t-clock" id="t-clock"></div>
@@ -510,40 +559,56 @@ function closeTimer() {
 }
 
 // ---------------------------------------------------------------- actions
+/** Manual change of bell/band/level on an auto exercise: snap to the nearest ladder step. */
+function setGoal(ex, e, wanted) {
+  const lad = ladder(ex, S.settings); const i = findStep(lad, wanted);
+  applyGoal(ex, e, i >= 0 ? lad[i] : wanted); e.reason = 'manual';
+}
 function entryOf(d) { const s = findSession(d.s); return { s, e: s?.entries[d.ex], ex: exById(d.ex) }; }
 
 const actions = {
   step(d) {
     const [scope, id, path] = d.bind.split('|');
     const obj = scopeObj(scope, id); if (!obj) return;
-    const cur = Number(getPath(obj, path)) || 0;
+    const stored = getPath(obj, path);
+    const shown = document.querySelector(`input.sval[data-bind="${CSS.escape(d.bind)}"]`)?.value;
+    const cur = Number(stored ?? shown) || 0;
     let v = Math.max(0, +(cur + Number(d.d)).toFixed(2));
     if (scope === 'x' && /^(sets|rounds|minRounds|maxRounds|repMin|repMax|weeks)$|\.rounds$/.test(path)) v = Math.max(1, v);
     setPath(obj, path, v);
-    if (scope === 's' && path.endsWith('.target')) { // complex: keep rounds in step with target
-      const e = getPath(obj, path.slice(0, -'.target'.length));
-      if (!e.sets[0].done) e.sets[0].rounds = e.light ? Math.max(1, Math.ceil(v / 2)) : v;
-    }
     persist(scope, obj); render();
   },
   tick(d) { const { s, e } = entryOf(d); const st = e.sets[d.i]; st.done = !st.done; saveSession(s); render(); },
   check(d) { const { s, e } = entryOf(d); e.checked[d.i] = !e.checked[d.i]; saveSession(s); render(); },
-  bell(d) { const { s, e } = entryOf(d); e.bell = Number(d.kg); saveSession(s); render(); },
+  bell(d) {
+    const { s, e, ex } = entryOf(d); const kg = Number(d.kg);
+    if (isAuto(ex)) setGoal(ex, e, { ...entryGoal(ex, e), bell: kg }); else e.bell = kg;
+    saveSession(s); render();
+  },
+  band(d) { const { s, e, ex } = entryOf(d); setGoal(ex, e, { ...entryGoal(ex, e), band: Number(d.i) }); saveSession(s); render(); },
+  grind(d) { const { s, e } = entryOf(d); e.grind = !e.grind; saveSession(s); render(); },
+  pick(d) { if (ui.pick.has(d.k)) ui.pick.delete(d.k); else ui.pick.add(d.k); render(); },
+  pickstep(d) {
+    const { s, e, ex } = entryOf(d); const g = ladder(ex, S.settings)[Number(d.i)];
+    if (g) { applyGoal(ex, e, g); e.reason = 'manual'; }
+    ui.pick.delete(`${d.s}:${d.ex}`); saveSession(s); render();
+  },
   mode(d) { const { s, e } = entryOf(d); e.mode = d.m; saveSession(s); render(); },
-  level(d) { const { s, e } = entryOf(d); e.level = Number(d.i); saveSession(s); render(); },
+  level(d) {
+    const { s, e, ex } = entryOf(d); const level = Number(d.i);
+    if (isAuto(ex)) {
+      const g = { ...entryGoal(ex, e), level };
+      if (level === (ex.levels || []).length - 1) g.bell = g.bell ?? e.bell ?? ex.defaultBell; else delete g.bell;
+      setGoal(ex, e, g);
+    } else e.level = level;
+    saveSession(s); render();
+  },
   controlled(d) { const { s, e } = entryOf(d); e.controlled = !e.controlled; saveSession(s); render(); },
   setadd(d) {
     const { s, e } = entryOf(d); const lastSet = e.sets[e.sets.length - 1] || {};
     e.sets.push({ ...lastSet, done: false }); saveSession(s); render();
   },
   setdel(d) { const { s, e } = entryOf(d); if (e.sets.length > 1) { e.sets.pop(); saveSession(s); render(); } },
-  sugok(d) {
-    const { s, e, ex } = entryOf(d);
-    const sug = suggestion(ex, lastEntry(ex.id, s, S.sessions), S.settings);
-    if (sug?.apply) applySuggestion(ex, e, sug.apply);
-    saveSession(s); render();
-  },
-  sugno(d) { const { s, e } = entryOf(d); e.sug = 'dismissed'; saveSession(s); render(); },
   note(d) { ui.notes.add(d.k); render(); },
   timer(d) { openTimer(d.s, d.ex); },
   finish(d) {
@@ -623,7 +688,7 @@ const actions = {
       interval: { blocks: [{ from: 1, to: S.settings.weeks, name: '10 x 30s hard / 30s easy', warmup: 0, rounds: 10, hard: 30, easy: 30, lastEasy: true }] },
       cardio: { minutes: 20, modes: ['Rower', 'Bike'] }, checklist: { items: ['Item 1'] },
     };
-    const x = { ...base, ...defaults[kind] }; S.exercises.push(x); saveExercise(x); location.hash = `#exercise/${x.id}`;
+    const x = { ...base, prog: {}, ...defaults[kind] }; S.exercises.push(x); saveExercise(x); location.hash = `#exercise/${x.id}`;
   },
   'ex-del'(d) {
     if (!confirm('Delete this exercise from the program? Past logs keep their data.')) return;

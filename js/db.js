@@ -38,6 +38,15 @@ export async function loadAll() {
     for (const e of ex) await put('exercises', e);
     await put('meta', { id: 'seeded', at: Date.now() });
   }
+  // Upgrade exercises saved before auto-progression: add their default ladder settings.
+  const defaults = Object.fromEntries(defaultExercises().map((e) => [e.id, e]));
+  for (const e of ex) {
+    const d = defaults[e.id];
+    if (e.prog || !d || !d.prog) continue;
+    e.prog = JSON.parse(JSON.stringify(d.prog));
+    if (e.id === 'negs' && e.note === '5 sec lowering') delete e.note; // tempo is now part of the target
+    await put('exercises', e);
+  }
   return { settings, exercises: ex, sessions, retests };
 }
 

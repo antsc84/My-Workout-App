@@ -1,5 +1,6 @@
 // Entries, pre-fill from last time, and double-progression suggestions.
 import { prescription, isLight, weekOf, fmtDate } from './program.js';
+import { isAuto, nextGoal, applyGoal } from './progression.js';
 
 const half = (n) => Math.max(1, Math.ceil(n / 2));
 
@@ -12,7 +13,7 @@ export function performed(entry) {
 function sortKey(s) { return `${s.date}|${String(s.createdAt || 0).padStart(15, '0')}`; }
 
 /** Most recent performed entry for an exercise, before the given session. */
-export function lastEntry(exId, session, sessions) {
+export function lastEntry(exId, session, sessions, accept = () => true) {
   const key = sortKey(session);
   let best = null, bestKey = '';
   for (const s of sessions) {
@@ -20,7 +21,7 @@ export function lastEntry(exId, session, sessions) {
     const k = sortKey(s);
     if (k >= key) continue;
     const e = s.entries && s.entries[exId];
-    if (performed(e) && k > bestKey) { best = { entry: e, session: s }; bestKey = k; }
+    if (performed(e) && accept(e) && k > bestKey) { best = { entry: e, session: s }; bestKey = k; }
   }
   return best;
 }
@@ -35,8 +36,22 @@ export function nextBell(kg, bells) {
 }
 const usesBell = (ex) => ['emom', 'complex', 'carry', 'cossack'].includes(ex.kind) || (ex.kind === 'reps' && ex.bell);
 
-export function newEntry(ex, week, settings, last) {
+/** Last normal-week (not lighter-week) entry: the basis for progression. */
+export function lastNormal(exId, session, sessions) {
+  return lastEntry(exId, session, sessions, (e) => !e.light);
+}
+
+export function newEntry(ex, week, settings, last, lastNormalEntry) {
   const p = prescription(ex, week, settings);
+  if (isAuto(ex)) {
+    const n = nextGoal(ex, lastNormalEntry, settings, p.light);
+    if (n) {
+      const e = { name: ex.name, kind: ex.kind, note: '', light: p.light, reason: n.reason, sets: [] };
+      if (ex.kind === 'cossack') e.controlled = false;
+      applyGoal(ex, e, n.goal);
+      return e;
+    }
+  }
   const L = last && last.entry;
   const e = { name: ex.name, kind: ex.kind, note: '', light: p.light };
   if (usesBell(ex)) e.bell = snapBell(L?.bell ?? ex.defaultBell, settings.bells);
@@ -81,51 +96,6 @@ export function newEntry(ex, week, settings, last) {
       break;
   }
   return e;
-}
-
-/** Suggestion for the current entry, based on the last performed entry. */
-export function suggestion(ex, last, settings) {
-  const L = last && last.entry;
-  if (!L) return null;
-  const bells = settings.bells;
-  const done = (L.sets || []).filter((s) => s.done);
-  if (ex.kind === 'reps' && ex.bell && ex.repMax > ex.repMin) {
-    const all = done.length >= (L.rxSets || L.sets.length) && done.length === L.sets.length && done.every((s) => Number(s.reps) >= ex.repMax);
-    if (!all) return null;
-    const nb = nextBell(L.bell, bells);
-    if (!nb) return { text: `You hit ${ex.repMax} on every set with the heaviest bell (${L.bell}kg). Try a slower tempo or a pause.` };
-    return { text: `Last time you hit ${ex.repMax} on every set at ${L.bell}kg. Move up to ${nb}kg?`, apply: { bell: nb } };
-  }
-  if (ex.kind === 'complex') {
-    const r = Number(done[0]?.rounds || 0);
-    if (L.light || !done.length || r < L.target) return null;
-    if (L.target >= ex.maxRounds) {
-      const nb = nextBell(L.bell, bells);
-      if (!nb) return { text: `${ex.maxRounds} rounds done at the heaviest bell. Hold here.` };
-      return { text: `${r} rounds done at ${L.bell}kg. Move up to ${nb}kg and drop to ${ex.minRounds} rounds?`, apply: { bell: nb, target: ex.minRounds } };
-    }
-    return { text: `${r} rounds done last week. Add a round (${L.target + 1})?`, apply: { target: L.target + 1 } };
-  }
-  if (ex.kind === 'cossack') {
-    const levels = ex.levels || [];
-    const all = done.length >= (L.rxSets || L.sets.length) && done.every((s) => Number(s.reps) >= ex.reps);
-    if (!all || !L.controlled || L.level >= levels.length - 1) return null;
-    return { text: `${L.sets.length}x${ex.reps}/side was controlled at "${levels[L.level]}". Move up to "${levels[L.level + 1]}"?`, apply: { level: L.level + 1 } };
-  }
-  return null;
-}
-
-export function applySuggestion(ex, entry, apply) {
-  if (apply.bell != null) {
-    entry.bell = apply.bell;
-    if (ex.kind === 'reps') entry.sets.forEach((s) => { s.reps = ex.repMin; });
-  }
-  if (apply.target != null) {
-    entry.target = apply.target;
-    entry.sets[0].rounds = entry.light ? half(apply.target) : apply.target;
-  }
-  if (apply.level != null) { entry.level = apply.level; entry.controlled = false; }
-  entry.sug = 'applied';
 }
 
 export function summary(entry, ex) {

@@ -30,6 +30,8 @@ export function defaultSettings() {
     id: 'settings',
     startDate: mondayOf(todayISO()),
     bells: [8, 10, 12, 16, 20],
+    // pull-up assistance bands, most assistance first
+    bands: ['Heaviest (most help)', 'Heavy', 'Medium', 'Light', 'Lightest (least help)'],
     // index = JS getDay(): Sun..Sat
     schedule: ['OFF', 'A', 'INT', 'B', 'EASY', 'C', 'LONG'],
     weeks: 12,
@@ -46,23 +48,23 @@ export function defaultExercises() {
       items: ['90/90 hip switches: 8/side', 'Cat-cow: 8', 'Band pull-aparts: 15',
         'Goblet squat hold: 30 sec', 'Dead bug: 6/side'] },
 
-    { id: 'goblet', day: 'A', kind: 'reps', name: 'Goblet squat', sets: 3, repMin: 8, repMax: 10, bell: true, defaultBell: 16 },
-    { id: 'press', day: 'A', kind: 'reps', name: '1-arm KB press', sets: 3, repMin: 6, repMax: 8, perSide: true, bell: true, defaultBell: 12 },
-    { id: 'deadlift', day: 'A', kind: 'reps', name: 'KB deadlift', sets: 3, repMin: 8, repMax: 10, bell: true, defaultBell: 16 },
-    { id: 'swingemom', day: 'A', kind: 'emom', name: 'Swings EMOM', rounds: 10, reps: 10, defaultBell: 16 },
+    { id: 'goblet', day: 'A', kind: 'reps', name: 'Goblet squat', sets: 3, repMin: 8, repMax: 10, bell: true, defaultBell: 16, prog: {} },
+    { id: 'press', day: 'A', kind: 'reps', name: '1-arm KB press', sets: 3, repMin: 6, repMax: 8, perSide: true, bell: true, defaultBell: 12, prog: {} },
+    { id: 'deadlift', day: 'A', kind: 'reps', name: 'KB deadlift', sets: 3, repMin: 8, repMax: 10, bell: true, defaultBell: 16, prog: {} },
+    { id: 'swingemom', day: 'A', kind: 'emom', name: 'Swings EMOM', rounds: 10, reps: 10, defaultBell: 16, prog: { reps: [10, 12, 15] } },
 
-    { id: 'hang', day: 'B', kind: 'time', name: 'Dead hang', sets: 3, note: 'Max hold' },
-    { id: 'scap', day: 'B', kind: 'reps', name: 'Scap pulls', sets: 3, repMin: 5, repMax: 5, bell: false },
-    { id: 'negs', day: 'B', kind: 'reps', name: 'Pull-up negatives', sets: 3, repMin: 3, repMax: 3, bell: false, note: '5 sec lowering' },
-    { id: 'bandpu', day: 'B', kind: 'reps', name: 'Band-assisted pull-ups', sets: 3, repMin: 3, repMax: 5, bell: false, fromWeek: 5 },
-    { id: 'row', day: 'B', kind: 'reps', name: '1-arm row', sets: 3, repMin: 8, repMax: 10, perSide: true, bell: true, defaultBell: 16 },
-    { id: 'swings', day: 'B', kind: 'reps', name: 'Swings', sets: 5, repMin: 15, repMax: 15, bell: true, defaultBell: 16 },
-    { id: 'carry', day: 'B', kind: 'carry', name: 'Suitcase carry', sets: 3, metres: 30, perSide: true, defaultBell: 16 },
+    { id: 'hang', day: 'B', kind: 'time', name: 'Dead hang', sets: 3, note: 'Max hold', prog: {} },
+    { id: 'scap', day: 'B', kind: 'reps', name: 'Scap pulls', sets: 3, repMin: 5, repMax: 5, bell: false, prog: { top: 10 } },
+    { id: 'negs', day: 'B', kind: 'reps', name: 'Pull-up negatives', sets: 3, repMin: 3, repMax: 3, bell: false, prog: { top: 5, tempos: [5, 8] } },
+    { id: 'bandpu', day: 'B', kind: 'reps', name: 'Band-assisted pull-ups', sets: 3, repMin: 3, repMax: 5, bell: false, fromWeek: 5, prog: { bands: true } },
+    { id: 'row', day: 'B', kind: 'reps', name: '1-arm row', sets: 3, repMin: 8, repMax: 10, perSide: true, bell: true, defaultBell: 16, prog: {} },
+    { id: 'swings', day: 'B', kind: 'reps', name: 'Swings', sets: 5, repMin: 15, repMax: 15, bell: true, defaultBell: 16, prog: { step: 5, top: 20 } },
+    { id: 'carry', day: 'B', kind: 'carry', name: 'Suitcase carry', sets: 3, metres: 30, perSide: true, defaultBell: 16, prog: { metres: [30, 40, 50] } },
 
     { id: 'complex', day: 'C', kind: 'complex', name: 'KB complex (per side)', minRounds: 4, maxRounds: 6, defaultBell: 12,
-      note: '5 clean, 5 front squat, 5 press, 5 row. Rest 60-90 sec.' },
+      note: '5 clean, 5 front squat, 5 press, 5 row. Rest 60-90 sec.', prog: {} },
     { id: 'cossack', day: 'C', kind: 'cossack', name: 'Cossack squat', sets: 2, reps: 5, perSide: true, defaultBell: 8,
-      levels: ['Weight shifts', 'Supported', 'To a box', 'Bodyweight', 'Light KB'] },
+      levels: ['Weight shifts', 'Supported', 'To a box', 'Bodyweight', 'Light KB'], prog: {} },
 
     { id: 'intervals', day: 'INT', kind: 'interval', name: 'Intervals',
       blocks: [

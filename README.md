@@ -24,12 +24,19 @@ When you change any file, bump `VERSION` in `sw.js`, or phones keep serving the 
 | File | Purpose |
 |---|---|
 | `js/program.js` | Built-in program, week/day logic, lighter-week halving |
-| `js/progress.js` | Pre-fill from last time, double-progression suggestions |
+| `js/progress.js` | Session entries, last-time lookups, summaries |
+| `js/progression.js` | Automatic progression ladders (pure functions, unit-tested) |
 | `js/timer.js` | Interval / EMOM timer, sounds, wake lock |
 | `js/db.js` | IndexedDB |
 | `js/csv.js` | CSV export/import |
 | `js/chart.js` | Retest line charts |
 | `js/app.js` | Screens and interactions |
+
+## Tests
+`node --test tests/*.test.mjs` (Node 18+, no dependencies).
+
+## Automatic progression (strength days)
+Each strength exercise has a ladder (reps, then bell, band, tempo or level). Hit every prescribed set and it moves up a step next session; miss any set, or mark it "That was a grind", and it repeats. Lighter weeks hold the step with half the sets. It never steps back automatically. See `docs/auto-progression-plan.md`.
 
 ## iOS limitations
 - With the screen locked or the app in the background, iOS suspends the page: no beeps and no ticking. The timer uses timestamps, so it shows the correct state when you return. The app keeps the screen awake while a timer runs.
