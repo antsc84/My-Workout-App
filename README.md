@@ -37,7 +37,7 @@ When you change any file, bump `VERSION` in `sw.js`, or phones keep serving the 
 `node --test tests/*.test.mjs` (Node 18+, no dependencies).
 
 ## Week screen
-The app opens to the current week: each day's session and its status. Tap Start to log today's session; finishing returns to the week. A missed session can be done today, moved to a later day (Saturday is the make-up day) or skipped. A done session opens the same read-only screen from the week and from History; Edit log changes it.
+The app opens to the current week: each day's session and its status. Tap the card marked Today to log today's session; finishing returns to the week. A missed session can be done today, moved to a later day (Saturday is the make-up day) or skipped. A done session opens the same read-only screen from the week and from History; Edit log changes it.
 
 Start session runs a session clock and Finish session saves the minutes. The start time is stored, so the clock keeps counting with the phone locked or the app closed. Starting is optional; the time can be typed in or corrected under Edit log. Over 6 hours counts as left running and is not saved.
 

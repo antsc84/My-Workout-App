@@ -320,7 +320,7 @@ function plan() {
 const dayShort = (iso) => WEEKDAYS[weekdayOf(iso)];
 const STATUS = {
   done: ['done', '&#10003; Done'], progress: ['prog', 'In progress'], missed: ['miss', 'Missed'], upcoming: ['up', 'Upcoming'],
-  skipped: ['skip', 'Skipped'], optional: ['up', 'Optional'], notdone: ['skip', 'Not done'], rest: ['rest', ''], today: ['today', ''],
+  skipped: ['skip', 'Skipped'], optional: ['up', 'Optional'], notdone: ['skip', 'Not done'], rest: ['rest', ''], today: ['today', 'Today'],
 };
 
 function slotRow(slot) {
@@ -329,9 +329,7 @@ function slotRow(slot) {
   const name = slot.kind === 'extra' ? `${DAY_NAMES[slot.day] || slot.day}` : slot.day === 'LONG' ? 'Long session' : DAY_NAMES[slot.day];
   const sub = slot.kind === 'extra' ? 'Extra session' : slot.from ? `Moved from ${dayShort(slot.from)}` : '';
   const isToday = slot.effDate === today && slot.kind !== 'rest';
-  const right = slot.status === 'today' || slot.status === 'progress'
-    ? `<span class="go">${slot.status === 'progress' ? 'Continue' : 'Start'}</span>`
-    : pill ? `<span class="st">${pill}</span>` : '';
+  const right = pill ? `<span class="st">${pill}</span>` : '';
   const main = `<div class="d"><b>${dayShort(slot.effDate)}</b><span>${Number(slot.effDate.slice(8))}</span></div>
     <div class="m"><b>${esc(name)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}</div>${right}`;
   if (slot.kind === 'rest') return `<div class="day ${cls}">${main}</div>`;
@@ -379,7 +377,7 @@ function viewDetail(slot) {
 
   const current = mondayOf(slot.date) === mondayOf(today);
   const btn = (act, label, cls = '') => `<button class="btn big ${cls}" data-act="${act}" data-date="${slot.date}">${label}</button>`;
-  let actions = '';
+  let actions = '', skip = '';
   if (done) actions = `<a class="btn big primary" href="#session/${session.id}/edit">Edit log</a>`;
   else if (current) {
     if (slot.status === 'skipped') actions += btn('slot-undo', 'Undo skip', 'primary');
@@ -389,9 +387,10 @@ function viewDetail(slot) {
       if (targets.length) actions += `<div class="lbl">Move to</div><div class="chips wrap">${targets.map((d) =>
         `<button class="chip ${weekdayOf(d) === 6 ? 'on' : ''}" data-act="slot-move" data-date="${slot.date}" data-to="${d}">${dayShort(d)} ${Number(d.slice(8))}</button>`).join('')}</div>`;
       if (slot.from) actions += btn('slot-undo', `Move back to ${dayShort(slot.from)}`);
-      if (slot.kind === 'required') actions += btn('slot-skip', 'Skip this session', 'danger');
+      if (slot.kind === 'required') skip = btn('slot-skip', 'Skip this session', 'danger');
     }
   }
+  const atTop = slot.status === 'missed'; // a missed day is opened to reschedule it, so that comes first
   const [, pill] = STATUS[slot.status] || ['', ''];
   const shown = done ? session.date : slot.effDate;
   const sub = done
@@ -403,9 +402,9 @@ function viewDetail(slot) {
     <div class="date">${esc(fmtDate(shown, { weekday: 'long', day: 'numeric', month: 'long' }))}${slot.from ? ` &middot; moved from ${esc(dayShort(slot.from))}` : ''}</div>
     <div class="badges">${weekBadge(week)}${pill ? `<span class="badge">${pill}</span>` : ''}</div><h1>${esc(DAY_NAMES[slot.day] || slot.day)}</h1>
     <p class="muted">${esc(sub)}</p></header>
-    ${cards || '<p class="muted">No exercises.</p>'}${extras}
+    ${atTop ? `<div class="acts">${actions}</div>` : ''}${cards || '<p class="muted">No exercises.</p>'}${extras}
     ${done && session.note ? `<section class="card"><div class="lbl">Session note</div><p>${esc(session.note)}</p></section>` : ''}
-    ${actions}`;
+    ${atTop ? '' : actions}${skip}`;
 }
 
 function viewWeek() {
