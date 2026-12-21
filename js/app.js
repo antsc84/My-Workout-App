@@ -10,7 +10,7 @@ import { Timer, intervalSegments, emomSegments, fmtClock, prefs, unlockAudio, so
 import { toCSV, fromCSV } from './csv.js';
 import { lineChart } from './chart.js';
 
-const VERSION = '1.4.0';
+const VERSION = '1.4.1';
 const S = { settings: null, exercises: [], sessions: [], retests: [] };
 const ui = { route: 'week', from: 'week', weekOffset: 0, menu: null, todayDay: null, draft: null, notes: new Set(), pick: new Set(), retest: null, timer: null };
 
