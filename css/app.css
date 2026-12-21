@@ -135,6 +135,9 @@ select.txt { appearance: none; -webkit-appearance: none; }
 .day.istoday { border-color: var(--accent); background: #241a12; }
 .day.done.istoday { border-color: var(--good); background: #13241a; }
 .day .go { background: var(--accent); color: var(--accent-ink); font-weight: 800; border-radius: 12px; padding: 12px 18px; font-size: 17px; text-decoration: none; }
+.pv { padding: 10px 0; border-bottom: 1px solid var(--line); }
+.pv:last-child { border-bottom: 0; }
+.pv .ch b { font-size: 17px; }
 .daymenu { background: var(--card2); border-radius: var(--r); padding: 4px 12px 8px; margin: -4px 0 10px; }
 .daymenu .btn.danger { width: 100%; }
 

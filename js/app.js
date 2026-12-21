@@ -284,39 +284,56 @@ const STATUS = {
   skipped: ['skip', 'Skipped'], optional: ['up', 'Optional'], notdone: ['skip', 'Not done'], rest: ['rest', ''], today: ['today', ''],
 };
 
-function slotRow(slot, current, monday) {
+function slotRow(slot) {
   const today = todayISO();
   const [cls, pill] = STATUS[slot.status] || ['up', ''];
   const name = slot.kind === 'extra' ? `${DAY_NAMES[slot.day] || slot.day}` : slot.day === 'LONG' ? 'Long session' : DAY_NAMES[slot.day];
-  const sub = slot.kind === 'extra' ? 'Extra session'
-    : slot.from ? `Moved from ${dayShort(slot.from)}` : '';
+  const sub = slot.kind === 'extra' ? 'Extra session' : slot.from ? `Moved from ${dayShort(slot.from)}` : '';
   const isToday = slot.effDate === today && slot.kind !== 'rest';
-  const opens = ['done', 'progress', 'today'].includes(slot.status) || slot.kind === 'extra';
-  const href = slot.session && slot.status === 'done' ? `#session/${slot.session.id}` : `#slot/${slot.date}`;
   const right = slot.status === 'today' || slot.status === 'progress'
-    ? `<a class="go" href="#slot/${slot.date}">${slot.status === 'progress' ? 'Continue' : 'Start'}</a>`
+    ? `<span class="go">${slot.status === 'progress' ? 'Continue' : 'Start'}</span>`
     : pill ? `<span class="st">${pill}</span>` : '';
-  const menuable = current && slot.kind !== 'rest' && slot.kind !== 'extra' && slot.status !== 'done' && slot.status !== 'progress';
   const main = `<div class="d"><b>${dayShort(slot.effDate)}</b><span>${Number(slot.effDate.slice(8))}</span></div>
-    <div class="m"><b>${esc(name)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}</div>`;
-  const tag = opens && !menuable ? `<a class="day ${cls} ${isToday ? 'istoday' : ''}" href="${href}">${main}${right}</a>`
-    : `<div class="day ${cls} ${isToday ? 'istoday' : ''}" ${menuable ? `data-act="slot-menu" data-date="${slot.date}"` : ''}>${main}${right}</div>`;
-  if (!menuable || ui.menu !== slot.date) return tag;
-  // inline action menu
-  const btn = (act, label, extra = '', cls2 = '') => `<button class="btn ${cls2}" data-act="${act}" data-date="${slot.date}" ${extra}>${label}</button>`;
-  let m = '';
-  if (slot.status === 'skipped') m += btn('slot-undo', 'Undo skip', '', 'primary');
-  else {
-    if (slot.effDate !== today) m += btn('slot-today', 'Do it today', '', 'primary');
-    const targets = moveTargets(slot, monday, today).filter((d) => d !== today);
-    if (targets.length) {
-      m += `<div class="lbl">Move to</div><div class="chips wrap">${targets.map((d) =>
+    <div class="m"><b>${esc(name)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}</div>${right}`;
+  if (slot.kind === 'rest') return `<div class="day ${cls}">${main}</div>`;
+  const href = slot.kind === 'extra' ? `#session/${slot.session.id}` : `#slot/${slot.date}`;
+  return `<a class="day ${cls} ${isToday ? 'istoday' : ''}" href="${href}">${main}</a>`;
+}
+
+/** Read-only preview of a session that is not being logged: exercises, targets and actions. */
+function slotPreview(slot, wk) {
+  const today = todayISO();
+  const tmp = { id: 'preview', date: slot.effDate < today ? today : slot.effDate, entries: {}, createdAt: Date.now() };
+  const week = weekOf(slot.date, S.settings);
+  const list = exercisesFor(slot.day, week, S.exercises, S.settings);
+  const items = list.map((ex) => {
+    const e = newEntry(ex, week, S.settings, lastEntry(ex.id, tmp, S.sessions), lastNormal(ex.id, tmp, S.sessions));
+    const rx = isAuto(ex) ? goalText(ex, entryGoal(ex, e), S.settings, e.light) : rxText(ex, week, S.settings);
+    const reason = isAuto(ex) && e.reason ? REASONS[e.reason] : '';
+    const items2 = ex.kind === 'checklist' ? `<div class="muted">${(ex.items || []).map(esc).join(' &middot; ')}</div>` : '';
+    return `<div class="pv"><div class="ch"><b>${esc(ex.name)}</b><span class="rx">${esc(rx)}</span></div>
+      ${reason ? `<span class="reason r-${e.reason}">${esc(reason)}</span>` : ''}${items2}</div>`;
+  }).join('');
+  const current = mondayOf(slot.date) === mondayOf(today);
+  const btn = (act, label, cls = '') => `<button class="btn big ${cls}" data-act="${act}" data-date="${slot.date}">${label}</button>`;
+  let actions = '';
+  if (current) {
+    if (slot.status === 'skipped') actions += btn('slot-undo', 'Undo skip', 'primary');
+    else {
+      actions += btn('slot-today', slot.effDate === today ? 'Start now' : 'Do it today', 'primary');
+      const targets = moveTargets(slot, mondayOf(slot.date), today).filter((d) => d !== today);
+      if (targets.length) actions += `<div class="lbl">Move to</div><div class="chips wrap">${targets.map((d) =>
         `<button class="chip ${weekdayOf(d) === 6 ? 'on' : ''}" data-act="slot-move" data-date="${slot.date}" data-to="${d}">${dayShort(d)} ${Number(d.slice(8))}</button>`).join('')}</div>`;
+      if (slot.from) actions += btn('slot-undo', `Move back to ${dayShort(slot.from)}`);
+      if (slot.kind === 'required') actions += btn('slot-skip', 'Skip this session', 'danger');
     }
-    if (slot.from) m += btn('slot-undo', `Move back to ${dayShort(slot.from)}`);
-    if (slot.kind === 'required') m += btn('slot-skip', 'Skip this session', '', 'danger');
   }
-  return tag + `<div class="daymenu">${m}</div>`;
+  const [, pill] = STATUS[slot.status] || ['', ''];
+  return `<header class="top"><a class="back" href="#week">&lsaquo; Week ${wk}</a>
+    <div class="date">${esc(fmtDate(slot.effDate, { weekday: 'long', day: 'numeric', month: 'long' }))}${slot.from ? ` &middot; moved from ${esc(dayShort(slot.from))}` : ''}</div>
+    <div class="badges">${weekBadge(wk)}${pill ? `<span class="badge">${pill}</span>` : ''}</div><h1>${esc(DAY_NAMES[slot.day])}</h1>
+    <p class="muted">Preview. Targets can change if you log these exercises before then.</p></header>
+    <section class="card">${items || '<p class="muted">No exercises.</p>'}</section>${actions}`;
 }
 
 function viewWeek() {
@@ -339,7 +356,7 @@ function viewWeek() {
     <div class="barline"><span><b>${w.done} of ${w.required}</b> sessions done${w.skipped ? `, ${w.skipped} skipped` : ''}</span>
       <span>${lightNow ? '<span class="badge light">LIGHTER WEEK</span>' : lightNext && wk >= 1 ? 'Next week is lighter' : ''}</span></div>
     ${current ? retestBanner(today, weekOf(today, st)) + start + backupBanner() : ''}
-    ${w.slots.map((x) => slotRow(x, current, monday)).join('')}
+    ${w.slots.map((x) => slotRow(x)).join('')}
     ${current ? `<details class="switch"><summary>Do a different session today</summary><div class="chips wrap">
       ${TRAINING_DAYS.map((d) => `<button class="chip" data-act="today-day" data-d="${d}">${esc(DAY_NAMES[d])}</button>`).join('')}</div></details>` : ''}`;
 }
@@ -351,6 +368,7 @@ function viewSlot(date) {
   const slot = w.slots.find((x) => x.kind !== 'extra' && x.date === date);
   if (!slot || slot.kind === 'rest') return `<p class="pad">Nothing scheduled. <a href="#week">Back to the week</a></p>`;
   let session = slot.session;
+  if (!session && !['today', 'progress'].includes(slot.status)) return slotPreview(slot, weekOf(date, S.settings));
   if (!session) {
     if (!ui.draft || ui.draft.slot !== date || ui.draft.date !== today) { ui.draft = buildSession(today, slot.day); ui.draft.slot = date; }
     session = ui.draft;
@@ -713,19 +731,19 @@ const actions = {
   },
   'today-day'(d) { ui.todayDay = d.d; if (ui.route !== 'today') location.hash = '#today'; else { render(); window.scrollTo(0, 0); } },
   'week-nav'(d) { ui.weekOffset = Number(d.d) === 0 ? 0 : ui.weekOffset + Number(d.d); ui.menu = null; render(); },
-  'slot-menu'(d) { ui.menu = ui.menu === d.date ? null : d.date; render(); },
   'slot-today'(d) {
     const p = plan(); const t = todayISO();
     if (d.date !== t) p.moves[d.date] = t; delete p.skips[d.date];
-    saveSettings(); ui.menu = null; location.hash = `#slot/${d.date}`;
+    saveSettings(); ui.menu = null;
+    if (location.hash === `#slot/${d.date}`) { render(); window.scrollTo(0, 0); } else location.hash = `#slot/${d.date}`;
   },
   'slot-move'(d) {
     const p = plan();
     if (d.to === d.date) delete p.moves[d.date]; else p.moves[d.date] = d.to;
-    delete p.skips[d.date]; saveSettings(); ui.menu = null; toast(`Moved to ${fmtDate(d.to)}`); render();
+    delete p.skips[d.date]; saveSettings(); ui.menu = null; toast(`Moved to ${fmtDate(d.to)}`); location.hash = '#week';
   },
-  'slot-skip'(d) { const p = plan(); p.skips[d.date] = true; delete p.moves[d.date]; saveSettings(); ui.menu = null; toast('Skipped'); render(); },
-  'slot-undo'(d) { const p = plan(); delete p.moves[d.date]; delete p.skips[d.date]; saveSettings(); ui.menu = null; render(); },
+  'slot-skip'(d) { const p = plan(); p.skips[d.date] = true; delete p.moves[d.date]; saveSettings(); ui.menu = null; toast('Skipped'); location.hash = '#week'; },
+  'slot-undo'(d) { const p = plan(); delete p.moves[d.date]; delete p.skips[d.date]; saveSettings(); ui.menu = null; render(); window.scrollTo(0, 0); },
   delsession(d) {
     if (!confirm('Delete this session? This cannot be undone.')) return;
     S.sessions = S.sessions.filter((s) => s.id !== d.s); del('sessions', d.s); location.hash = '#history';
