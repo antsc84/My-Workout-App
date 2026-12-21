@@ -40,7 +40,7 @@ function showDone(title, text) {
   clearTimeout(showDone.t); showDone.t = setTimeout(() => { $('#updated').hidden = true; }, 2500);
 }
 
-/** Warnings for the two actions that cannot be undone. The red button stays off until the word is typed. */
+/** Warnings for the actions that replace or remove everything and cannot be undone. The red button stays off until the word is typed. */
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const DANGER = {
   reset: { word: 'RESET', title: 'Reset exercises?', button: 'Reset exercises',
@@ -49,6 +49,12 @@ const DANGER = {
   erase: { word: 'ERASE', title: 'Erase all data?', button: 'Erase everything',
     lose: () => `You will lose ${plural(S.sessions.length, 'session')}, ${plural(S.retests.length, 'retest')}, your exercise changes and your settings.`,
     keep: () => 'Without a backup, there is no way to get them back.' },
+  import: { word: 'REPLACE', title: 'Replace all data?', button: 'Replace with this file',
+    lose: () => `You will lose what is on this phone now: ${plural(S.sessions.length, 'session')}, ${plural(S.retests.length, 'retest')}, your exercises and settings.`,
+    keep: () => {
+      const d = ui.importing, last = d.sessions.map((x) => x.date).sort().pop();
+      return `The file you chose has ${plural(d.sessions.length, 'session')}${last ? ` (latest ${fmtDate(last)})` : ''}, ${plural(d.retests.length, 'retest')} and ${plural(d.exercises.length, 'exercise')}.`;
+    } },
 };
 function openDanger(kind) {
   const d = DANGER[kind], le = S.settings.lastExport;
@@ -77,7 +83,7 @@ function fitDanger() {
 }
 window.visualViewport?.addEventListener('resize', fitDanger);
 window.visualViewport?.addEventListener('scroll', fitDanger);
-function closeDanger() { $('#danger').hidden = true; $('#danger').innerHTML = ''; }
+function closeDanger() { ui.importing = null; $('#danger').hidden = true; $('#danger').innerHTML = ''; }
 function dangerTyped() { const w = $('#danger-word'); return !!w && w.value.trim().toUpperCase() === w.dataset.word; }
 
 function findSession(id) {
@@ -949,10 +955,16 @@ const actions = {
   'reset-program'() { openDanger('reset'); },
   erase() { openDanger('erase'); },
   'danger-cancel'() { closeDanger(); },
-  'danger-go'(d) {
+  async 'danger-go'(d) {
     if (!dangerTyped()) return;
     if (d.k === 'erase') { openLastCheck(); return; }
+    const data = ui.importing;
     closeDanger();
+    if (d.k === 'import') {
+      await replaceAll(data); Object.assign(S, data); saveSettings(); render();
+      showDone('Backup imported', `${plural(data.sessions.length, 'session')} and ${plural(data.retests.length, 'retest')} are now on this phone.`);
+      return;
+    }
     for (const e of S.exercises) del('exercises', e.id);
     S.exercises = defaultExercises(); S.exercises.forEach((e) => put('exercises', e)); ui.draft = null; render();
     showDone('Exercises reset', 'Your sessions and retests are still here.');
@@ -1046,10 +1058,8 @@ async function importFile(file) {
   if (!file) return;
   try {
     const data = fromCSV(await file.text());
-    if (!confirm(`Replace ALL data on this phone with this backup?\n${data.sessions.length} sessions, ${data.retests.length} retests, ${data.exercises.length} exercises.`)) return;
     data.settings = { ...defaultSettings(), ...data.settings };
-    await replaceAll(data); Object.assign(S, data); ui.draft = null; saveSettings();
-    toast('Backup imported'); render();
+    ui.importing = data; openDanger('import');
   } catch (e) { alert(`Import failed: ${e.message}`); }
 }
 
