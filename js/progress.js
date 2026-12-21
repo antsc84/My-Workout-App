@@ -10,6 +10,23 @@ export function performed(entry) {
   return (entry.sets || []).some((s) => s.done);
 }
 
+/** Whole minutes between start and finish. Null when it was clearly left running (over 6 hours) or the clock went backwards. */
+export function sessionMinutes(startedAt, endedAt) {
+  const ms = endedAt - startedAt;
+  if (!(ms >= 0) || ms > 6 * 3600000) return null;
+  return Math.max(1, Math.round(ms / 60000));
+}
+export function fmtMinutes(min) {
+  const m = Math.round(min);
+  return m < 60 ? `${m} min` : `${Math.floor(m / 60)} hr${m % 60 ? ` ${m % 60} min` : ''}`;
+}
+/** Running clock: 4:05, or 1:04:05 past the hour. */
+export function fmtElapsed(ms) {
+  const s = Math.max(0, Math.floor(ms / 1000)), two = (n) => String(n).padStart(2, '0');
+  const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60;
+  return h ? `${h}:${two(m)}:${two(s % 60)}` : `${m}:${two(s % 60)}`;
+}
+
 function sortKey(s) { return `${s.date}|${String(s.createdAt || 0).padStart(15, '0')}`; }
 
 /** Most recent performed entry for an exercise, before the given session. */

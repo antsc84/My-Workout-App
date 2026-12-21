@@ -195,3 +195,8 @@ ul.how li { margin: 2px 0; }
 .did { margin: 8px 0 0; font-size: 16px; }
 .did.none { color: var(--muted); }
 a.btn { display: flex; align-items: center; justify-content: center; text-decoration: none; }
+
+/* running session clock: stays in view while scrolling */
+.sclock { position: sticky; top: calc(var(--safe-t) + 6px); z-index: 5; display: flex; align-items: center; gap: 12px;
+  background: var(--card2); border: 1px solid var(--line); border-radius: var(--r); padding: 6px 14px; margin: 8px 0; }
+.sclock b { font-size: 24px; font-variant-numeric: tabular-nums; margin-right: auto; }

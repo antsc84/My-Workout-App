@@ -3,7 +3,7 @@ import {
   DAY_NAMES, TRAINING_DAYS, WEEKDAYS, KINDS, defaultExercises, defaultSettings, todayISO, fmtDate, mondayOf, addDays,
   weekOf, isLight, dayFor, exercisesFor, prescription, rxText, intervalBlock, weekdayOf,
 } from './program.js';
-import { newEntry, lastEntry, lastNormal, summary, lastText, performed } from './progress.js';
+import { newEntry, lastEntry, lastNormal, summary, lastText, performed, sessionMinutes, fmtMinutes, fmtElapsed } from './progress.js';
 import { buildWeek, moveTargets } from './week.js';
 import { isAuto, ladder, findStep, entryGoal, goalText, applyGoal, verdict, REASONS } from './progression.js';
 import { Timer, intervalSegments, emomSegments, fmtClock, prefs, unlockAudio, sounds } from './timer.js';
@@ -12,7 +12,7 @@ import { lineChart } from './chart.js';
 
 const VERSION = '1.2.0';
 const S = { settings: null, exercises: [], sessions: [], retests: [] };
-const ui = { route: 'week', weekOffset: 0, menu: null, todayDay: null, draft: null, notes: new Set(), pick: new Set(), retest: null, timer: null };
+const ui = { route: 'week', from: 'week', weekOffset: 0, menu: null, todayDay: null, draft: null, notes: new Set(), pick: new Set(), retest: null, timer: null };
 
 const $ = (sel) => document.querySelector(sel);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -291,10 +291,24 @@ function viewToday() {
   if (day === 'OFF') {
     return head + retestBanner(date, week) + start + `<section class="card"><p class="big-msg">Rest day. Recover well.</p></section>` + switcher;
   }
-  const done = session.completedAt
-    ? `<p class="finished">&#10003; Finished at ${new Date(session.completedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}. Changes still save.</p>`
+  return head + startBar(session) + sessionBody(session) + finishBar(session) + switcher;
+}
+
+/** Start button, then a running clock. The start time is stored, so locking the phone or closing the app does not lose it. */
+function startBar(session) {
+  if (session.completedAt) return '';
+  if (!session.startedAt) return `<button class="btn primary big" data-act="start" data-s="${session.id}">&#9654; Start session</button>`;
+  return `<div class="sclock"><span>Session time</span><b id="sclock" data-t="${session.startedAt}">${fmtElapsed(Date.now() - session.startedAt)}</b>
+    <button class="link" data-act="start-cancel" data-s="${session.id}">Cancel timer</button></div>`;
+}
+function tickSessionClock() {
+  const el = $('#sclock'); if (el) el.textContent = fmtElapsed(Date.now() - Number(el.dataset.t));
+}
+function clockTime(ms) { return new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); }
+function finishBar(session) {
+  return session.completedAt
+    ? `<p class="finished">&#10003; Finished at ${clockTime(session.completedAt)}${session.durationMin ? ` (${fmtMinutes(session.durationMin)})` : ''}. Changes still save.</p>`
     : `<button class="btn primary big" data-act="finish" data-s="${session.id}">Finish session</button>`;
-  return head + sessionBody(session) + done + switcher;
 }
 
 // ----- week overview
@@ -321,7 +335,7 @@ function slotRow(slot) {
   const main = `<div class="d"><b>${dayShort(slot.effDate)}</b><span>${Number(slot.effDate.slice(8))}</span></div>
     <div class="m"><b>${esc(name)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}</div>${right}`;
   if (slot.kind === 'rest') return `<div class="day ${cls}">${main}</div>`;
-  const href = slot.kind === 'extra' ? `#session/${slot.session.id}` : `#slot/${slot.date}`;
+  const href = slot.status === 'done' ? `#session/${slot.session.id}` : `#slot/${slot.date}`;
   return `<a class="day ${cls} ${isToday ? 'istoday' : ''}" href="${href}">${main}</a>`;
 }
 
@@ -346,7 +360,7 @@ function detailCard(ex, entry, week, session, done) {
 /** Read-only detail of a day that is not being logged: done (what you did), or missed/upcoming (what to do). */
 function viewDetail(slot) {
   const today = todayISO();
-  const done = !!slot.session;
+  const done = slot.status === 'done';
   let session = slot.session, week;
   if (done) week = weekOf(session.date, S.settings);
   else {
@@ -366,7 +380,7 @@ function viewDetail(slot) {
   const current = mondayOf(slot.date) === mondayOf(today);
   const btn = (act, label, cls = '') => `<button class="btn big ${cls}" data-act="${act}" data-date="${slot.date}">${label}</button>`;
   let actions = '';
-  if (done) actions = `<a class="btn big primary" href="#slot/${slot.date}/edit">Edit log</a>`;
+  if (done) actions = `<a class="btn big primary" href="#session/${session.id}/edit">Edit log</a>`;
   else if (current) {
     if (slot.status === 'skipped') actions += btn('slot-undo', 'Undo skip', 'primary');
     else {
@@ -381,12 +395,13 @@ function viewDetail(slot) {
   const [, pill] = STATUS[slot.status] || ['', ''];
   const shown = done ? session.date : slot.effDate;
   const sub = done
-    ? (session.completedAt ? `Finished ${fmtDate(session.date, { weekday: 'short', day: 'numeric', month: 'short' })}, ${new Date(session.completedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : 'Logged, not marked finished')
+    ? (session.completedAt ? `Finished ${fmtDate(session.date, { weekday: 'short', day: 'numeric', month: 'short' })}, ${clockTime(session.completedAt)}` : 'Logged, not marked finished')
+      + (session.durationMin ? `. Took ${fmtMinutes(session.durationMin)}` : '')
       + (session.date !== slot.date ? `. Scheduled for ${fmtDate(slot.date)}` : '')
     : 'Targets as they stand now. They can change if you log these exercises before then.';
-  return `<header class="top"><a class="back" href="#week">&lsaquo; Week ${week}</a>
+  return `<header class="top">${done ? backLink(week) : `<a class="back" href="#week">&lsaquo; Week ${week}</a>`}
     <div class="date">${esc(fmtDate(shown, { weekday: 'long', day: 'numeric', month: 'long' }))}${slot.from ? ` &middot; moved from ${esc(dayShort(slot.from))}` : ''}</div>
-    <div class="badges">${weekBadge(week)}${pill ? `<span class="badge">${pill}</span>` : ''}</div><h1>${esc(DAY_NAMES[slot.day])}</h1>
+    <div class="badges">${weekBadge(week)}${pill ? `<span class="badge">${pill}</span>` : ''}</div><h1>${esc(DAY_NAMES[slot.day] || slot.day)}</h1>
     <p class="muted">${esc(sub)}</p></header>
     ${cards || '<p class="muted">No exercises.</p>'}${extras}
     ${done && session.note ? `<section class="card"><div class="lbl">Session note</div><p>${esc(session.note)}</p></section>` : ''}
@@ -418,29 +433,32 @@ function viewWeek() {
       ${TRAINING_DAYS.map((d) => `<button class="chip" data-act="today-day" data-d="${d}">${esc(DAY_NAMES[d])}</button>`).join('')}</div></details>` : ''}`;
 }
 
-function viewSlot(date, edit) {
+/** A day on the week screen that is not done yet: today's logging screen, or the preview. */
+function viewSlot(date) {
   const today = todayISO();
-  const monday = mondayOf(date);
-  const w = buildWeek(monday, today, S.settings, S.sessions);
+  const w = buildWeek(mondayOf(date), today, S.settings, S.sessions);
   const slot = w.slots.find((x) => x.kind !== 'extra' && x.date === date);
   if (!slot || slot.kind === 'rest') return `<p class="pad">Nothing scheduled. <a href="#week">Back to the week</a></p>`;
-  let session = slot.session;
-  const loggable = ['today', 'progress'].includes(slot.status);
-  if (!loggable && !(edit && session)) return viewDetail(slot);
-  if (!session) {
-    if (!ui.draft || ui.draft.slot !== date || ui.draft.date !== today) { ui.draft = buildSession(today, slot.day); ui.draft.slot = date; }
-    session = ui.draft;
-  }
+  if (slot.status === 'done') return viewSession(slot.session.id);
+  if (!['today', 'progress'].includes(slot.status)) return viewDetail(slot);
+  if (slot.session) return viewLog(slot.session);
+  if (!ui.draft || ui.draft.slot !== date || ui.draft.date !== today) { ui.draft = buildSession(today, slot.day); ui.draft.slot = date; }
+  return viewLog(ui.draft);
+}
+
+/** Back to wherever the session was opened from. */
+function backLink(week) {
+  return ui.from === 'history' ? '<a class="back" href="#history">&lsaquo; History</a>' : `<a class="back" href="#week">&lsaquo; Week ${week}</a>`;
+}
+
+/** Logging screen for today's session. */
+function viewLog(session) {
   const wk = weekOf(session.date, S.settings);
-  const done = session.completedAt
-    ? `<p class="finished">&#10003; Finished at ${new Date(session.completedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}. Changes still save.</p>`
-    : `<button class="btn primary big" data-act="finish" data-s="${session.id}">Finish session</button>`;
-  const back = loggable ? `<a class="back" href="#week">&lsaquo; Week ${wk}</a>` : `<a class="back" href="#slot/${date}">&lsaquo; Done editing</a>`;
-  return `<header class="top">${back}
+  return `<header class="top">${backLink(wk)}
     <div class="date">${esc(fmtDate(session.date, { weekday: 'long', day: 'numeric', month: 'long' }))}</div>
-    <div class="badges">${weekBadge(wk)}</div><h1>${esc(DAY_NAMES[slot.day])}</h1>
-    ${slot.date !== session.date ? `<p class="muted">Scheduled for ${esc(fmtDate(slot.date))}</p>` : ''}</header>
-    ${sessionBody(session)}${done}`;
+    <div class="badges">${weekBadge(wk)}</div><h1>${esc(DAY_NAMES[session.day] || session.day)}</h1>
+    ${session.slot && session.slot !== session.date ? `<p class="muted">Scheduled for ${esc(fmtDate(session.slot))}</p>` : ''}</header>
+    ${startBar(session)}${sessionBody(session)}${finishBar(session)}`;
 }
 
 function viewHistory() {
@@ -451,18 +469,22 @@ function viewHistory() {
     const items = Object.entries(s.entries).filter(([, e]) => performed(e) && e.kind !== 'checklist')
       .map(([id, e]) => `${e.name}: ${summary(e, exById(id))}`);
     return `<a class="item" href="#session/${s.id}"><div class="it-top"><b>${esc(fmtDate(s.date))}</b>
-      <span class="muted">Wk ${week} &middot; ${esc(DAY_NAMES[s.day] || s.day)}</span>${s.completedAt ? '' : '<span class="pill">open</span>'}</div>
+      <span class="muted">Wk ${week} &middot; ${esc(DAY_NAMES[s.day] || s.day)}${s.durationMin ? ` &middot; ${fmtMinutes(s.durationMin)}` : ''}</span>${s.completedAt ? '' : '<span class="pill">open</span>'}</div>
       <div class="it-sum">${esc(items.slice(0, 4).join(' · ') || 'Nothing logged')}${items.length > 4 ? ' …' : ''}</div></a>`;
   }).join('')}</div>`;
 }
 
-function viewSession(id) {
+/** A logged session. Opens the same way from the week screen and from History. */
+function viewSession(id, edit) {
   const s = S.sessions.find((x) => x.id === id);
-  if (!s) return `<p class="pad">Session not found. <a href="#history">Back</a></p>`;
+  if (!s) return `<p class="pad">Session not found. <a href="#${ui.from}">Back</a></p>`;
+  if (!s.completedAt && s.date === todayISO()) return viewLog(s);
+  if (!edit) return viewDetail({ date: s.slot || s.date, effDate: s.date, day: s.day, kind: 'extra', from: null, session: s, status: 'done' });
   const week = weekOf(s.date, S.settings);
-  return `<header class="top"><a class="back" href="#history">&lsaquo; History</a>
-    <h1>${esc(DAY_NAMES[s.day] || s.day)}</h1><div class="badges">${weekBadge(week)}</div>
-    <div class="lbl">Date</div><input type="date" class="txt" data-bind="s|${s.id}|date" value="${s.date}"></header>
+  return `<header class="top"><a class="back" href="#session/${s.id}">&lsaquo; Done editing</a>
+    <div class="badges">${weekBadge(week)}</div><h1>${esc(DAY_NAMES[s.day] || s.day)}</h1>
+    <div class="lbl">Date</div><input type="date" class="txt" data-bind="s|${s.id}|date" value="${s.date}">
+    <div class="lbl">Session time (minutes)</div><input class="txt" inputmode="numeric" data-bind="s|${s.id}|durationMin" data-type="num" value="${esc(s.durationMin ?? '')}" placeholder="Not timed"></header>
     ${sessionBody(s)}
     ${s.completedAt ? '' : `<button class="btn primary big" data-act="finish" data-s="${s.id}">Mark finished</button>`}
     <button class="btn danger big" data-act="delsession" data-s="${s.id}">Delete session</button>`;
@@ -657,11 +679,11 @@ function viewExercise(id) {
 function render() {
   const [r, arg, arg2] = ui.route.split('/');
   const views = {
-    week: viewWeek, slot: () => viewSlot(arg, arg2 === 'edit'), today: viewToday, history: viewHistory, session: () => viewSession(arg), retests: viewRetests,
+    week: viewWeek, slot: () => viewSlot(arg), today: viewToday, history: viewHistory, session: () => viewSession(arg, arg2 === 'edit'), retests: viewRetests,
     retest: () => viewRetestForm(arg), settings: viewSettings, program: viewProgram, exercise: () => viewExercise(arg),
   };
   $('#view').innerHTML = (views[r] || viewWeek)();
-  const tab = { session: 'history', retest: 'retests', program: 'settings', exercise: 'settings', slot: 'week', today: 'week' }[r] || r;
+  const tab = { session: ui.from, retest: 'retests', program: 'settings', exercise: 'settings', slot: 'week', today: 'week' }[r] || r;
   document.querySelectorAll('nav a').forEach((a) => a.classList.toggle('on', a.dataset.tab === tab));
 }
 
@@ -669,6 +691,8 @@ function route() {
   const prev = ui.route;
   ui.route = location.hash.slice(1) || 'week';
   if (ui.route === 'week' && prev !== 'week') ui.menu = null;
+  if (ui.route === 'week' || ui.route === 'history') ui.from = ui.route;
+  if (/^(slot|today)/.test(ui.route)) ui.from = 'week';
   if (!ui.route.startsWith('retest/')) ui.retest = null;
   render();
   if (prev !== ui.route) window.scrollTo(0, 0);
@@ -783,10 +807,21 @@ const actions = {
   setdel(d) { const { s, e } = entryOf(d); if (e.sets.length > 1) { e.sets.pop(); saveSession(s); render(); } },
   note(d) { ui.notes.add(d.k); render(); },
   timer(d) { openTimer(d.s, d.ex); },
+  start(d) { const s = findSession(d.s); s.startedAt = Date.now(); saveSession(s); render(); },
+  'start-cancel'(d) {
+    if (!confirm('Cancel the session timer? Your logged sets are kept.')) return;
+    const s = findSession(d.s); s.startedAt = null; saveSession(s); render();
+  },
   finish(d) {
-    const s = findSession(d.s); s.completedAt = Date.now(); saveSession(s);
-    toast('Session saved');
-    if (/^(slot|today)/.test(ui.route)) location.hash = '#week'; else { render(); window.scrollTo(0, 0); }
+    const s = findSession(d.s); const logging = s.date === todayISO() || /^(slot|today)/.test(ui.route);
+    s.completedAt = Date.now();
+    let msg = 'Session saved';
+    if (s.startedAt && s.durationMin == null) {
+      s.durationMin = sessionMinutes(s.startedAt, s.completedAt);
+      msg = s.durationMin == null ? 'Saved without a time: the timer ran over 6 hours. Add it in Edit log.' : `Session saved: ${fmtMinutes(s.durationMin)}`;
+    }
+    saveSession(s); toast(msg);
+    if (logging) location.hash = '#week'; else { render(); window.scrollTo(0, 0); }
   },
   'today-day'(d) { ui.todayDay = d.d; if (ui.route !== 'today') location.hash = '#today'; else { render(); window.scrollTo(0, 0); } },
   'week-nav'(d) { ui.weekOffset = Number(d.d) === 0 ? 0 : ui.weekOffset + Number(d.d); ui.menu = null; render(); },
@@ -805,7 +840,7 @@ const actions = {
   'slot-undo'(d) { const p = plan(); delete p.moves[d.date]; delete p.skips[d.date]; saveSettings(); ui.menu = null; render(); window.scrollTo(0, 0); },
   delsession(d) {
     if (!confirm('Delete this session? This cannot be undone.')) return;
-    S.sessions = S.sessions.filter((s) => s.id !== d.s); del('sessions', d.s); location.hash = '#history';
+    S.sessions = S.sessions.filter((s) => s.id !== d.s); del('sessions', d.s); location.hash = `#${ui.from}`;
   },
   'retest-save'() {
     const r = { ...ui.retest }; delete r._for;
@@ -953,6 +988,7 @@ async function init() {
   }
   prefs.sound = S.settings.sound; prefs.vibrate = S.settings.vibrate;
   window.addEventListener('hashchange', route);
+  setInterval(tickSessionClock, 1000);
   route();
   if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
   if ('serviceWorker' in navigator) {

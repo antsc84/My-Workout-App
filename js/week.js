@@ -25,7 +25,8 @@ export function buildWeek(monday, today, settings, sessions) {
     const effDate = moves[date] && moves[date] !== date ? moves[date] : date;
     return { date, day, kind, effDate, from: effDate !== date ? date : null, session: null, status: '' };
   });
-  const inWeek = sessions.filter((s) => s.date >= monday && s.date <= sunday)
+  const inWeek = sessions.filter((s) => s.date >= monday && s.date <= sunday
+      && (s.completedAt || hasWork(s) || s.date >= today)) // opened or started on a past day but nothing logged: the day is still open
     .sort((a, b) => (a.date === b.date ? (a.createdAt || 0) - (b.createdAt || 0) : a.date < b.date ? -1 : 1));
   const extras = [];
   // 1. sessions linked to a slot explicitly
@@ -61,7 +62,7 @@ function statusOf(slot, today, skips) {
   if (slot.kind === 'rest') return 'rest';
   const s = slot.session;
   if (s && (s.completedAt || (hasWork(s) && s.date < today))) return 'done';
-  if (s && hasWork(s)) return 'progress';
+  if (s && (hasWork(s) || s.startedAt)) return 'progress';
   if (slot.kind !== 'extra' && skips[slot.date]) return 'skipped';
   if (slot.effDate === today) return 'today';
   if (slot.kind === 'optional') return slot.effDate < today ? 'notdone' : 'optional';

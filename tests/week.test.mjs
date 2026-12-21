@@ -1,7 +1,9 @@
 // Run: node --test tests/*.test.mjs
 import test from 'node:test';
+import { sessionMinutes, fmtMinutes, fmtElapsed } from '../js/progress.js';
+import { toCSV, fromCSV } from '../js/csv.js';
 import assert from 'node:assert/strict';
-import { defaultSettings } from '../js/program.js';
+import { defaultSettings, defaultExercises } from '../js/program.js';
 import { buildWeek, moveTargets } from '../js/week.js';
 
 const MON = '2027-01-04';
@@ -60,4 +62,26 @@ test('move targets: later days this week, not today or current day', () => {
   const w = buildWeek(MON, '2027-01-07', S(), []);
   const wed = w.slots.find((x) => x.day === 'B');
   assert.deepEqual(moveTargets(wed, MON, '2027-01-07'), ['2027-01-07', '2027-01-08', '2027-01-09', '2027-01-10']);
+});
+
+test('started today with nothing ticked is in progress; the same on a past day is still missed', () => {
+  const empty = { id: 'e', date: '2027-01-04', day: 'A', slot: '2027-01-04', entries: {}, startedAt: 1, createdAt: 1 };
+  assert.equal(buildWeek(MON, '2027-01-04', S(), [empty]).slots[0].status, 'progress');
+  const past = buildWeek(MON, '2027-01-05', S(), [empty]).slots[0];
+  assert.equal(past.status, 'missed'); assert.equal(past.session, null);
+});
+
+test('session time: whole minutes, never kept if left running', () => {
+  assert.equal(sessionMinutes(0, 52 * 60000 + 10000), 52);
+  assert.equal(sessionMinutes(0, 5000), 1);
+  assert.equal(sessionMinutes(0, 7 * 3600000), null);
+  assert.equal(sessionMinutes(10, 0), null);
+  assert.deepEqual([fmtMinutes(52), fmtMinutes(60), fmtMinutes(75)], ['52 min', '1 hr', '1 hr 15 min']);
+  assert.deepEqual([fmtElapsed(65000), fmtElapsed(3845000)], ['1:05', '1:04:05']);
+});
+
+test('start time and session time survive a CSV backup', () => {
+  const s = { ...sess('2027-01-04', 'A'), startedAt: 5, durationMin: 52 };
+  const back = fromCSV(toCSV({ settings: S(), exercises: defaultExercises(), sessions: [s], retests: [] }));
+  assert.equal(back.sessions[0].durationMin, 52); assert.equal(back.sessions[0].startedAt, 5);
 });

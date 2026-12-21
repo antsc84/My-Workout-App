@@ -22,7 +22,7 @@ export function toCSV({ settings, exercises, sessions, retests }) {
   const sorted = [...sessions].sort((a, b) => (a.date < b.date ? -1 : 1));
   for (const s of sorted) {
     const week = weekOf(s.date, settings);
-    lines.push(row({ record: 'session', id: s.id, date: s.date, week, day: s.day, note: s.note, done: s.completedAt ? 1 : 0, data: JSON.stringify(s) }));
+    lines.push(row({ record: 'session', id: s.id, date: s.date, week, day: s.day, value: s.durationMin, unit: s.durationMin ? 'min' : '', note: s.note, done: s.completedAt ? 1 : 0, data: JSON.stringify(s) }));
     for (const [exId, en] of Object.entries(s.entries || {})) {
       const [key, unit] = SET_VALUE[en.kind] || [];
       if (en.kind === 'checklist') {

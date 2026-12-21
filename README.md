@@ -37,7 +37,9 @@ When you change any file, bump `VERSION` in `sw.js`, or phones keep serving the 
 `node --test tests/*.test.mjs` (Node 18+, no dependencies).
 
 ## Week screen
-The app opens to the current week: each day's session and its status. Tap Start to log today's session; finishing returns to the week. A missed session can be done today, moved to a later day (Saturday is the make-up day) or skipped.
+The app opens to the current week: each day's session and its status. Tap Start to log today's session; finishing returns to the week. A missed session can be done today, moved to a later day (Saturday is the make-up day) or skipped. A done session opens the same read-only screen from the week and from History; Edit log changes it.
+
+Start session runs a session clock and Finish session saves the minutes. The start time is stored, so the clock keeps counting with the phone locked or the app closed. Starting is optional; the time can be typed in or corrected under Edit log. Over 6 hours counts as left running and is not saved.
 
 ## Automatic progression (strength days)
 Each strength exercise has a ladder (reps, then bell, band, tempo or level). Hit every prescribed set and it moves up a step next session; miss any set, or mark it "That was a grind", and it repeats. Lighter weeks hold the step with half the sets. It never steps back automatically. See `docs/auto-progression-plan.md`.
