@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Mockup: weekly overview</title>
+<style>
+:root { --bg:#111214; --card:#1c1d21; --card2:#26282d; --line:#33363c; --text:#f2f2f2; --muted:#9a9ca3;
+  --accent:#ff8a2a; --ink:#1a0d00; --good:#2fbf62; --warn:#f2a600; --blue:#338ced; }
+* { box-sizing: border-box; }
+body { margin:0; background:#e9e9ec; font:16px/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color:var(--text); }
+.wrap { display:flex; gap:28px; padding:28px; align-items:flex-start; width:max-content; }
+.col { width:390px; }
+.cap { color:#222; font-weight:700; font-size:17px; margin:0 0 4px; }
+.sub { color:#555; font-size:14px; margin:0 0 12px; min-height:38px; }
+.phone { width:390px; height:844px; background:var(--bg); border-radius:44px; overflow:hidden; position:relative; border:8px solid #000; }
+.scroll { padding:54px 14px 90px; height:100%; overflow:hidden; }
+.top .date { color:var(--muted); font-size:14px; }
+h1 { font-size:27px; margin:4px 0 2px; }
+.badges { display:flex; gap:6px; flex-wrap:wrap; margin:6px 0; }
+.badge { background:var(--card2); border-radius:999px; padding:3px 11px; font-size:13px; font-weight:700; }
+.badge.light { background:var(--blue); }
+.weeknav { display:flex; justify-content:space-between; align-items:center; }
+.arrow { width:44px; height:44px; border-radius:12px; background:var(--card2); display:grid; place-items:center; font-size:22px; font-weight:700; }
+.bar { height:10px; background:var(--card2); border-radius:99px; overflow:hidden; margin:8px 0 4px; }
+.bar i { display:block; height:100%; background:var(--good); border-radius:99px; }
+.muted { color:var(--muted); font-size:14px; }
+.day { display:flex; align-items:center; gap:12px; background:var(--card); border-radius:14px; padding:11px 12px; margin:8px 0; border:2px solid transparent; }
+.day .d { width:44px; text-align:center; }
+.day .d b { display:block; font-size:15px; } .day .d span { color:var(--muted); font-size:13px; }
+.day .m { flex:1; min-width:0; } .day .m b { display:block; font-size:16px; } .day .m span { color:var(--muted); font-size:13px; }
+.st { font-size:13px; font-weight:800; padding:5px 10px; border-radius:999px; white-space:nowrap; }
+.done .st { background:#173d26; color:#7ee2a0; }
+.miss .st { background:#3a2f12; color:#f5c451; }
+.up .st { background:var(--card2); color:var(--muted); }
+.rest { opacity:.55; } .rest .st { background:transparent; color:var(--muted); }
+.today { border-color:var(--accent); background:#241a12; }
+.go { background:var(--accent); color:var(--ink); font-weight:800; border-radius:12px; padding:11px 16px; font-size:16px; }
+.chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; }
+.pchip { font-size:13px; font-weight:700; padding:5px 10px; border-radius:999px; background:#173d26; color:#7ee2a0; }
+.pchip.rep { background:#3a2f12; color:#f5c451; }
+.card { background:var(--card); border-radius:14px; padding:12px 14px; margin:10px 0; }
+.card h3 { margin:0; font-size:17px; }
+.banner { background:var(--card2); border-radius:12px; padding:11px 13px; font-size:14px; margin:8px 0; }
+.back { color:var(--accent); font-weight:600; font-size:16px; padding:4px 0; display:inline-block; }
+.ch { display:flex; justify-content:space-between; align-items:baseline; }
+.rx { color:var(--accent); font-weight:700; font-size:15px; }
+.lbl { color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.04em; margin:10px 0 6px; }
+.chiprow { display:flex; gap:6px; } .chip { padding:10px 12px; border-radius:10px; background:var(--card2); border:2px solid var(--line); font-weight:700; font-size:15px; }
+.chip.on { background:var(--accent); border-color:var(--accent); color:var(--ink); }
+.row { display:flex; gap:6px; align-items:center; } .sb { width:48px; height:48px; border-radius:10px; background:var(--card2); display:grid; place-items:center; font-size:24px; font-weight:700; }
+.sv { width:64px; height:48px; border-radius:10px; border:2px solid var(--good); display:grid; place-items:center; font-size:22px; font-weight:800; }
+.tk { width:54px; height:48px; border-radius:10px; background:var(--good); display:grid; place-items:center; font-size:22px; color:#fff; margin-left:auto; }
+.check { display:flex; align-items:center; gap:10px; background:var(--card2); border-radius:10px; padding:10px; margin:6px 0; color:var(--muted); }
+.check i { width:26px; height:26px; border-radius:7px; background:var(--good); display:grid; place-items:center; color:#fff; font-style:normal; font-weight:900; font-size:15px; }
+.finish { background:var(--accent); color:var(--ink); text-align:center; font-weight:800; border-radius:14px; padding:16px; font-size:18px; margin-top:12px; }
+.nav { position:absolute; left:0; right:0; bottom:0; height:78px; background:#0b0b0d; border-top:1px solid var(--line); display:flex; padding-bottom:14px; }
+.nav div { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; color:var(--muted); font-size:12px; font-weight:600; }
+.nav div.on { color:var(--accent); } .nav .ico { font-size:20px; }
+.toast { position:absolute; left:50%; transform:translateX(-50%); bottom:96px; background:#fff; color:#111; font-weight:800; padding:11px 18px; border-radius:999px; white-space:nowrap; }
+.flow { color:#222; font-size:28px; font-weight:800; align-self:center; margin-top:-60px; }
+.note { color:#666; font-size:13px; margin:10px 0 0; }
+</style></head><body><div class="wrap">
+
+<!-- 1: Week overview -->
+<div class="col"><p class="cap">1. Home: this week</p><p class="sub">Opens here. Tap a day to open it. Example: Thursday of week 3, one session missed.</p>
+<div class="phone"><div class="scroll">
+  <div class="weeknav"><div class="arrow">&lsaquo;</div>
+    <div style="text-align:center"><div class="muted">Mon 4 – Sun 10 Jan</div><h1 style="margin:0">Week 3 of 12</h1></div>
+    <div class="arrow">&rsaquo;</div></div>
+  <div class="bar"><i style="width:40%"></i></div>
+  <div class="muted" style="display:flex;justify-content:space-between"><span><b style="color:var(--text)">2 of 5</b> sessions done</span><span>Next week is a lighter week</span></div>
+
+  <div class="day done"><div class="d"><b>Mon</b><span>4</span></div><div class="m"><b>Strength A</b><span>3 moved up &middot; 1 repeat</span></div><div class="st">&#10003; Done</div></div>
+  <div class="day done"><div class="d"><b>Tue</b><span>5</span></div><div class="m"><b>Intervals</b><span>Air bike &middot; 10/10 rounds</span></div><div class="st">&#10003; Done</div></div>
+  <div class="day miss"><div class="d"><b>Wed</b><span>6</span></div><div class="m"><b>Strength B</b><span>Not logged &middot; tap to do it today</span></div><div class="st">Missed</div></div>
+  <div class="day today"><div class="d"><b>Thu</b><span>7</span></div><div class="m"><b>Easy cardio + mobility</b><span>25 min + mobility</span></div><div class="go">Start</div></div>
+  <div class="day up"><div class="d"><b>Fri</b><span>8</span></div><div class="m"><b>Strength C</b><span>Complex 12kg 5 rounds &middot; Cossack lvl 2</span></div><div class="st">Upcoming</div></div>
+  <div class="day up"><div class="d"><b>Sat</b><span>9</span></div><div class="m"><b>Long session</b><span>Optional &middot; 30+ min</span></div><div class="st">Optional</div></div>
+  <div class="day rest"><div class="d"><b>Sun</b><span>10</span></div><div class="m"><b>Rest</b></div><div class="st">&ndash;</div></div>
+
+  <div class="card"><h3>Progress this week</h3><div class="chips">
+    <span class="pchip">&uarr; Goblet squat 20kg 3x8</span><span class="pchip">&uarr; Press 3x8</span><span class="pchip">&uarr; EMOM 12/min</span><span class="pchip rep">= Deadlift repeat 3x9</span></div></div>
+</div>
+<div class="nav"><div class="on"><span class="ico">&#9638;</span>Week</div><div><span class="ico">&#9776;</span>History</div><div><span class="ico">&#8599;</span>Retests</div><div><span class="ico">&#9881;</span>Settings</div></div></div></div>
+
+<div class="flow">&rarr;</div>
+
+<!-- 2: Session -->
+<div class="col"><p class="cap">2. Tap "Start": today's session</p><p class="sub">Same logging screen as now, with a way back to the week.</p>
+<div class="phone"><div class="scroll">
+  <div class="back">&lsaquo; Week 3</div>
+  <div class="top"><div class="date">Thursday 7 January</div><h1>Easy cardio + mobility</h1></div>
+  <div class="card"><div class="ch"><h3>Warm-up</h3><span class="rx">5 items</span></div>
+    <div class="check"><i>&#10003;</i>90/90 hip switches: 8/side</div><div class="check"><i>&#10003;</i>Cat-cow: 8</div><div class="check"><i>&#10003;</i>Band pull-aparts: 15</div></div>
+  <div class="card"><div class="ch"><h3>Easy cardio</h3><span class="rx">25+ min</span></div>
+    <div class="lbl">Type</div><div class="chiprow"><span class="chip on">Rower</span><span class="chip">Bike</span><span class="chip">Walk</span><span class="chip">Jog</span></div>
+    <div class="lbl">Minutes</div><div class="row"><div class="sb">&minus;</div><div class="sv">25</div><div class="sb">+</div><div class="tk">&#10003;</div></div></div>
+  <div class="card"><div class="ch"><h3>Mobility (5 min)</h3><span class="rx">3 items</span></div>
+    <div class="check"><i>&#10003;</i>Couch stretch</div><div class="check"><i>&#10003;</i>Pigeon</div></div>
+  <div class="finish">Finish session</div>
+</div>
+<div class="nav"><div class="on"><span class="ico">&#9638;</span>Week</div><div><span class="ico">&#9776;</span>History</div><div><span class="ico">&#8599;</span>Retests</div><div><span class="ico">&#9881;</span>Settings</div></div></div></div>
+
+<div class="flow">&rarr;</div>
+
+<!-- 3: Back to week -->
+<div class="col"><p class="cap">3. "Finish session": back to the week</p><p class="sub">Thursday turns green and the count goes up.</p>
+<div class="phone"><div class="scroll">
+  <div class="weeknav"><div class="arrow">&lsaquo;</div>
+    <div style="text-align:center"><div class="muted">Mon 4 – Sun 10 Jan</div><h1 style="margin:0">Week 3 of 12</h1></div>
+    <div class="arrow">&rsaquo;</div></div>
+  <div class="bar"><i style="width:60%"></i></div>
+  <div class="muted" style="display:flex;justify-content:space-between"><span><b style="color:var(--text)">3 of 5</b> sessions done</span><span>Next week is a lighter week</span></div>
+  <div class="day done"><div class="d"><b>Mon</b><span>4</span></div><div class="m"><b>Strength A</b><span>3 moved up &middot; 1 repeat</span></div><div class="st">&#10003; Done</div></div>
+  <div class="day done"><div class="d"><b>Tue</b><span>5</span></div><div class="m"><b>Intervals</b><span>Air bike &middot; 10/10 rounds</span></div><div class="st">&#10003; Done</div></div>
+  <div class="day miss"><div class="d"><b>Wed</b><span>6</span></div><div class="m"><b>Strength B</b><span>Not logged &middot; tap to do it today</span></div><div class="st">Missed</div></div>
+  <div class="day done today" style="border-color:var(--good);background:#13241a"><div class="d"><b>Thu</b><span>7</span></div><div class="m"><b>Easy cardio + mobility</b><span>Rower 25 min &middot; mobility 3/3</span></div><div class="st">&#10003; Done</div></div>
+  <div class="day up"><div class="d"><b>Fri</b><span>8</span></div><div class="m"><b>Strength C</b><span>Complex 12kg 5 rounds &middot; Cossack lvl 2</span></div><div class="st">Upcoming</div></div>
+  <div class="day up"><div class="d"><b>Sat</b><span>9</span></div><div class="m"><b>Long session</b><span>Optional &middot; 30+ min</span></div><div class="st">Optional</div></div>
+  <div class="day rest"><div class="d"><b>Sun</b><span>10</span></div><div class="m"><b>Rest</b></div><div class="st">&ndash;</div></div>
+  <div class="card"><h3>Progress this week</h3><div class="chips">
+    <span class="pchip">&uarr; Goblet squat 20kg 3x8</span><span class="pchip">&uarr; Press 3x8</span><span class="pchip">&uarr; EMOM 12/min</span><span class="pchip rep">= Deadlift repeat 3x9</span></div></div>
+</div>
+<div class="toast">&#10003; Session saved</div>
+<div class="nav"><div class="on"><span class="ico">&#9638;</span>Week</div><div><span class="ico">&#9776;</span>History</div><div><span class="ico">&#8599;</span>Retests</div><div><span class="ico">&#9881;</span>Settings</div></div></div></div>
+
+</div></body></html>
