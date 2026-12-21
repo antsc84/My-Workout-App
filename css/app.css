@@ -216,11 +216,14 @@ a.btn { display: flex; align-items: center; justify-content: center; text-decora
   background: var(--card2); border: 1px solid var(--line); border-radius: var(--r); padding: 6px 14px; margin: 8px 0; }
 .sclock b { font-size: 24px; font-variant-numeric: tabular-nums; margin-right: auto; }
 
-/* update pop-up: above the app, below the interval timer */
-#update { position: fixed; inset: 0; z-index: 16; display: flex; align-items: center; justify-content: center; padding: 24px;
+/* update pop-ups: above the app, below the interval timer */
+.popup { position: fixed; inset: 0; z-index: 16; display: flex; align-items: center; justify-content: center; padding: 24px;
   background: rgba(0, 0, 0, .6); touch-action: none; animation: fade .2s ease-out; }
-#update[hidden], body[data-route="retest"] #update { display: none; }
+.popup[hidden], body[data-route="retest"] #update { display: none; }
 .u-card { width: 100%; max-width: 360px; background: var(--card); border-radius: 20px; padding: 24px 20px 20px; text-align: center; box-shadow: 0 12px 40px rgba(0, 0, 0, .4); }
-.u-card b { font-size: 22px; } .u-card p { color: var(--muted); font-size: 16px; margin: 6px 0 18px; text-wrap: balance; } .u-card .btn { margin: 0; }
+.u-card b { display: block; font-size: 22px; } .u-card p { color: var(--muted); font-size: 16px; margin: 6px 0 18px; text-wrap: balance; } .u-card .btn { margin: 0; }
+.u-tick { display: grid; place-items: center; width: 52px; height: 52px; margin: 0 auto 12px; border-radius: 50%; background: var(--ok-bg); color: var(--ok-text); font-size: 26px; font-weight: 800; }
+#updated { cursor: pointer; } /* iOS Safari only sends taps on plain elements that look clickable */
+#updated p { margin-bottom: 4px; }
 @keyframes fade { from { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { #update { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .popup { animation: none; } }

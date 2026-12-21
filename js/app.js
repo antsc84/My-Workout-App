@@ -33,6 +33,13 @@ function showUpdate() {
   if (ui.route.split('/')[0] !== 'retest') document.activeElement?.blur(); // close the keyboard, so the pop-up is centred
 }
 
+/** Confirmation after an update, in the same style. Closes by itself, or on a tap. */
+function showUpdated() {
+  $('#updated').hidden = false; // shown before the text is set, so screen readers announce it
+  $('#updated-text').textContent = `You are on version ${VERSION}.`;
+  setTimeout(() => { $('#updated').hidden = true; }, 2500);
+}
+
 function findSession(id) {
   if (ui.draft && ui.draft.id === id) return ui.draft;
   return S.sessions.find((s) => s.id === id);
@@ -817,6 +824,7 @@ const actions = {
   setdel(d) { const { s, e } = entryOf(d); if (e.sets.length > 1) { e.sets.pop(); saveSession(s); render(); } },
   note(d) { ui.notes.add(d.k); render(); },
   timer(d) { openTimer(d.s, d.ex); },
+  'updated-close'() { $('#updated').hidden = true; },
   'update-now'() {
     try { sessionStorage.setItem('updated', '1'); } catch { /* only skips the confirmation */ }
     location.reload();
@@ -1006,7 +1014,7 @@ async function init() {
   setInterval(tickSessionClock, 1000);
   route();
   try {
-    if (sessionStorage.getItem('updated')) { sessionStorage.removeItem('updated'); toast(`Updated to version ${VERSION}`); }
+    if (sessionStorage.getItem('updated')) { sessionStorage.removeItem('updated'); showUpdated(); }
   } catch { /* no confirmation */ }
   if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
   if ('serviceWorker' in navigator) {
