@@ -1,17 +1,18 @@
 import { loadAll, put, del, replaceAll, uid } from './db.js';
 import {
-  DAY_NAMES, TRAINING_DAYS, WEEKDAYS, KINDS, defaultExercises, defaultSettings, todayISO, fmtDate, mondayOf,
+  DAY_NAMES, TRAINING_DAYS, WEEKDAYS, KINDS, defaultExercises, defaultSettings, todayISO, fmtDate, mondayOf, addDays,
   weekOf, isLight, dayFor, exercisesFor, prescription, rxText, intervalBlock, weekdayOf,
 } from './program.js';
 import { newEntry, lastEntry, lastNormal, summary, lastText, performed } from './progress.js';
+import { buildWeek, moveTargets } from './week.js';
 import { isAuto, ladder, findStep, entryGoal, goalText, applyGoal, verdict, REASONS } from './progression.js';
 import { Timer, intervalSegments, emomSegments, fmtClock, prefs, unlockAudio, sounds } from './timer.js';
 import { toCSV, fromCSV } from './csv.js';
 import { lineChart } from './chart.js';
 
-const VERSION = '1.1.0';
+const VERSION = '1.2.0';
 const S = { settings: null, exercises: [], sessions: [], retests: [] };
-const ui = { route: 'today', todayDay: null, draft: null, notes: new Set(), pick: new Set(), retest: null, timer: null };
+const ui = { route: 'week', weekOffset: 0, menu: null, todayDay: null, draft: null, notes: new Set(), pick: new Set(), retest: null, timer: null };
 
 const $ = (sel) => document.querySelector(sel);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -164,8 +165,7 @@ function card(ex, entry, session) {
       break;
     }
     case 'interval':
-      body = `<p class="block">${esc(entry.block || rxText(ex, week, S.settings))}</p>
-        <button class="btn primary big" data-act="timer" data-s="${sid}" data-ex="${ex.id}">&#9654; Start interval timer</button>`
+      body = `<button class="btn primary big" data-act="timer" data-s="${sid}" data-ex="${ex.id}">&#9654; Start interval timer</button>`
         + singleRow(sid, ex.id, entry, 'rounds', 1, 'rounds', 'Hard rounds completed');
       break;
     case 'cardio': {
@@ -256,7 +256,7 @@ function viewToday() {
     session = ui.draft;
   }
   const sched = dayFor(date, st);
-  const head = `<header class="top"><div class="date">${esc(fmtDate(date, { weekday: 'long', day: 'numeric', month: 'long' }))}</div>
+  const head = `<header class="top"><a class="back" href="#week">&lsaquo; Week</a><div class="date">${esc(fmtDate(date, { weekday: 'long', day: 'numeric', month: 'long' }))}</div>
     <div class="badges">${weekBadge(week)}</div>
     <h1>${esc(DAY_NAMES[day])}</h1>${day !== sched ? `<p class="muted">Scheduled today: ${esc(DAY_NAMES[sched])}</p>` : ''}</header>`;
   const switcher = `<details class="switch"><summary>Do a different session today</summary><div class="chips wrap">
@@ -269,12 +269,106 @@ function viewToday() {
   const done = session.completedAt
     ? `<p class="finished">&#10003; Finished at ${new Date(session.completedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}. Changes still save.</p>`
     : `<button class="btn primary big" data-act="finish" data-s="${session.id}">Finish session</button>`;
-  return head + retestBanner(date, week) + start + backupBanner() + sessionBody(session) + done + switcher;
+  return head + sessionBody(session) + done + switcher;
+}
+
+// ----- week overview
+function plan() {
+  const st = S.settings;
+  st.plan = st.plan || {}; st.plan.moves = st.plan.moves || {}; st.plan.skips = st.plan.skips || {};
+  return st.plan;
+}
+const dayShort = (iso) => WEEKDAYS[weekdayOf(iso)];
+const STATUS = {
+  done: ['done', '&#10003; Done'], progress: ['prog', 'In progress'], missed: ['miss', 'Missed'], upcoming: ['up', 'Upcoming'],
+  skipped: ['skip', 'Skipped'], optional: ['up', 'Optional'], notdone: ['skip', 'Not done'], rest: ['rest', ''], today: ['today', ''],
+};
+
+function slotRow(slot, current, monday) {
+  const today = todayISO();
+  const [cls, pill] = STATUS[slot.status] || ['up', ''];
+  const name = slot.kind === 'extra' ? `${DAY_NAMES[slot.day] || slot.day}` : slot.day === 'LONG' ? 'Long session' : DAY_NAMES[slot.day];
+  const sub = slot.kind === 'extra' ? 'Extra session'
+    : slot.from ? `Moved from ${dayShort(slot.from)}` : '';
+  const isToday = slot.effDate === today && slot.kind !== 'rest';
+  const opens = ['done', 'progress', 'today'].includes(slot.status) || slot.kind === 'extra';
+  const href = slot.session && slot.status === 'done' ? `#session/${slot.session.id}` : `#slot/${slot.date}`;
+  const right = slot.status === 'today' || slot.status === 'progress'
+    ? `<a class="go" href="#slot/${slot.date}">${slot.status === 'progress' ? 'Continue' : 'Start'}</a>`
+    : pill ? `<span class="st">${pill}</span>` : '';
+  const menuable = current && slot.kind !== 'rest' && slot.kind !== 'extra' && slot.status !== 'done' && slot.status !== 'progress';
+  const main = `<div class="d"><b>${dayShort(slot.effDate)}</b><span>${Number(slot.effDate.slice(8))}</span></div>
+    <div class="m"><b>${esc(name)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}</div>`;
+  const tag = opens && !menuable ? `<a class="day ${cls} ${isToday ? 'istoday' : ''}" href="${href}">${main}${right}</a>`
+    : `<div class="day ${cls} ${isToday ? 'istoday' : ''}" ${menuable ? `data-act="slot-menu" data-date="${slot.date}"` : ''}>${main}${right}</div>`;
+  if (!menuable || ui.menu !== slot.date) return tag;
+  // inline action menu
+  const btn = (act, label, extra = '', cls2 = '') => `<button class="btn ${cls2}" data-act="${act}" data-date="${slot.date}" ${extra}>${label}</button>`;
+  let m = '';
+  if (slot.status === 'skipped') m += btn('slot-undo', 'Undo skip', '', 'primary');
+  else {
+    if (slot.effDate !== today) m += btn('slot-today', 'Do it today', '', 'primary');
+    const targets = moveTargets(slot, monday, today).filter((d) => d !== today);
+    if (targets.length) {
+      m += `<div class="lbl">Move to</div><div class="chips wrap">${targets.map((d) =>
+        `<button class="chip ${weekdayOf(d) === 6 ? 'on' : ''}" data-act="slot-move" data-date="${slot.date}" data-to="${d}">${dayShort(d)} ${Number(d.slice(8))}</button>`).join('')}</div>`;
+    }
+    if (slot.from) m += btn('slot-undo', `Move back to ${dayShort(slot.from)}`);
+    if (slot.kind === 'required') m += btn('slot-skip', 'Skip this session', '', 'danger');
+  }
+  return tag + `<div class="daymenu">${m}</div>`;
+}
+
+function viewWeek() {
+  const today = todayISO(), st = S.settings;
+  const monday = addDays(mondayOf(today), 7 * ui.weekOffset);
+  const w = buildWeek(monday, today, st, S.sessions);
+  const wk = weekOf(addDays(monday, 6) < st.startDate ? monday : (monday < st.startDate ? st.startDate : monday), st);
+  const current = ui.weekOffset === 0;
+  const title = wk === 0 ? 'Week 0 &middot; Baseline' : wk > st.weeks ? `Week ${wk}` : `Week ${wk} of ${st.weeks}`;
+  const lightNow = isLight(wk, st), lightNext = isLight(wk + 1, st);
+  const pct = w.required ? Math.round((100 * w.done) / w.required) : 0;
+  const range = `${fmtDate(monday, { weekday: 'short', day: 'numeric', month: 'short' })} – ${fmtDate(w.sunday, { weekday: 'short', day: 'numeric', month: 'short' })}`;
+  const start = !S.sessions.length ? `<a class="banner subtle" href="#settings">Program start date: ${esc(fmtDate(st.startDate))}. Change it in Settings &rsaquo;</a>` : '';
+  return `<header class="top weekhead">
+      <button class="sbtn" data-act="week-nav" data-d="-1" aria-label="Previous week">&lsaquo;</button>
+      <div class="wt"><div class="date">${esc(range)}</div><h1>${title}</h1></div>
+      <button class="sbtn" data-act="week-nav" data-d="1" aria-label="Next week">&rsaquo;</button></header>
+    ${!current ? `<button class="link" data-act="week-nav" data-d="0">Back to this week</button>` : ''}
+    <div class="bar"><i style="width:${pct}%"></i></div>
+    <div class="barline"><span><b>${w.done} of ${w.required}</b> sessions done${w.skipped ? `, ${w.skipped} skipped` : ''}</span>
+      <span>${lightNow ? '<span class="badge light">LIGHTER WEEK</span>' : lightNext && wk >= 1 ? 'Next week is lighter' : ''}</span></div>
+    ${current ? retestBanner(today, weekOf(today, st)) + start + backupBanner() : ''}
+    ${w.slots.map((x) => slotRow(x, current, monday)).join('')}
+    ${current ? `<details class="switch"><summary>Do a different session today</summary><div class="chips wrap">
+      ${TRAINING_DAYS.map((d) => `<button class="chip" data-act="today-day" data-d="${d}">${esc(DAY_NAMES[d])}</button>`).join('')}</div></details>` : ''}`;
+}
+
+function viewSlot(date) {
+  const today = todayISO();
+  const monday = mondayOf(date);
+  const w = buildWeek(monday, today, S.settings, S.sessions);
+  const slot = w.slots.find((x) => x.kind !== 'extra' && x.date === date);
+  if (!slot || slot.kind === 'rest') return `<p class="pad">Nothing scheduled. <a href="#week">Back to the week</a></p>`;
+  let session = slot.session;
+  if (!session) {
+    if (!ui.draft || ui.draft.slot !== date || ui.draft.date !== today) { ui.draft = buildSession(today, slot.day); ui.draft.slot = date; }
+    session = ui.draft;
+  }
+  const wk = weekOf(session.date, S.settings);
+  const done = session.completedAt
+    ? `<p class="finished">&#10003; Finished at ${new Date(session.completedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}. Changes still save.</p>`
+    : `<button class="btn primary big" data-act="finish" data-s="${session.id}">Finish session</button>`;
+  return `<header class="top"><a class="back" href="#week">&lsaquo; Week ${wk}</a>
+    <div class="date">${esc(fmtDate(session.date, { weekday: 'long', day: 'numeric', month: 'long' }))}</div>
+    <div class="badges">${weekBadge(wk)}</div><h1>${esc(DAY_NAMES[slot.day])}</h1>
+    ${slot.date !== session.date ? `<p class="muted">Scheduled for ${esc(fmtDate(slot.date))}</p>` : ''}</header>
+    ${sessionBody(session)}${done}`;
 }
 
 function viewHistory() {
   const list = [...S.sessions].sort((a, b) => (a.date === b.date ? b.createdAt - a.createdAt : a.date < b.date ? 1 : -1));
-  if (!list.length) return `<header class="top"><h1>History</h1></header><p class="muted pad">No sessions yet. Log one from Today.</p>`;
+  if (!list.length) return `<header class="top"><h1>History</h1></header><p class="muted pad">No sessions yet. Start one from the Week screen.</p>`;
   return `<header class="top"><h1>History</h1></header><div class="list">${list.map((s) => {
     const week = weekOf(s.date, S.settings);
     const items = Object.entries(s.entries).filter(([, e]) => performed(e) && e.kind !== 'checklist')
@@ -486,17 +580,18 @@ function viewExercise(id) {
 function render() {
   const [r, arg] = ui.route.split('/');
   const views = {
-    today: viewToday, history: viewHistory, session: () => viewSession(arg), retests: viewRetests,
+    week: viewWeek, slot: () => viewSlot(arg), today: viewToday, history: viewHistory, session: () => viewSession(arg), retests: viewRetests,
     retest: () => viewRetestForm(arg), settings: viewSettings, program: viewProgram, exercise: () => viewExercise(arg),
   };
-  $('#view').innerHTML = (views[r] || viewToday)();
-  const tab = { session: 'history', retest: 'retests', program: 'settings', exercise: 'settings' }[r] || r;
+  $('#view').innerHTML = (views[r] || viewWeek)();
+  const tab = { session: 'history', retest: 'retests', program: 'settings', exercise: 'settings', slot: 'week', today: 'week' }[r] || r;
   document.querySelectorAll('nav a').forEach((a) => a.classList.toggle('on', a.dataset.tab === tab));
 }
 
 function route() {
   const prev = ui.route;
-  ui.route = location.hash.slice(1) || 'today';
+  ui.route = location.hash.slice(1) || 'week';
+  if (ui.route === 'week' && prev !== 'week') ui.menu = null;
   if (!ui.route.startsWith('retest/')) ui.retest = null;
   render();
   if (prev !== ui.route) window.scrollTo(0, 0);
@@ -613,9 +708,24 @@ const actions = {
   timer(d) { openTimer(d.s, d.ex); },
   finish(d) {
     const s = findSession(d.s); s.completedAt = Date.now(); saveSession(s);
-    toast('Session saved'); render(); window.scrollTo(0, 0);
+    toast('Session saved');
+    if (/^(slot|today)/.test(ui.route)) location.hash = '#week'; else { render(); window.scrollTo(0, 0); }
   },
-  'today-day'(d) { ui.todayDay = d.d; render(); window.scrollTo(0, 0); },
+  'today-day'(d) { ui.todayDay = d.d; if (ui.route !== 'today') location.hash = '#today'; else { render(); window.scrollTo(0, 0); } },
+  'week-nav'(d) { ui.weekOffset = Number(d.d) === 0 ? 0 : ui.weekOffset + Number(d.d); ui.menu = null; render(); },
+  'slot-menu'(d) { ui.menu = ui.menu === d.date ? null : d.date; render(); },
+  'slot-today'(d) {
+    const p = plan(); const t = todayISO();
+    if (d.date !== t) p.moves[d.date] = t; delete p.skips[d.date];
+    saveSettings(); ui.menu = null; location.hash = `#slot/${d.date}`;
+  },
+  'slot-move'(d) {
+    const p = plan();
+    if (d.to === d.date) delete p.moves[d.date]; else p.moves[d.date] = d.to;
+    delete p.skips[d.date]; saveSettings(); ui.menu = null; toast(`Moved to ${fmtDate(d.to)}`); render();
+  },
+  'slot-skip'(d) { const p = plan(); p.skips[d.date] = true; delete p.moves[d.date]; saveSettings(); ui.menu = null; toast('Skipped'); render(); },
+  'slot-undo'(d) { const p = plan(); delete p.moves[d.date]; delete p.skips[d.date]; saveSettings(); ui.menu = null; render(); },
   delsession(d) {
     if (!confirm('Delete this session? This cannot be undone.')) return;
     S.sessions = S.sessions.filter((s) => s.id !== d.s); del('sessions', d.s); location.hash = '#history';
@@ -718,6 +828,8 @@ const actions = {
 
 // ---------------------------------------------------------------- events
 document.addEventListener('click', (ev) => {
+  const tabWeek = ev.target.closest('nav a[data-tab="week"]');
+  if (tabWeek) { ui.weekOffset = 0; ui.menu = null; if (ui.route === 'week') render(); }
   const el = ev.target.closest('[data-act]');
   if (!el || el.disabled) return;
   if (el.tagName === 'BUTTON') ev.preventDefault();
@@ -767,7 +879,11 @@ async function init() {
   route();
   if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('sw.js').catch(() => {});
+    navigator.serviceWorker.register('sw.js').then((reg) => {
+      // Check for a new version on every open and every return to the app.
+      reg.update().catch(() => {});
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => {}); });
+    }).catch(() => {});
     let had = !!navigator.serviceWorker.controller;
     navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) toast('App updated. Close and reopen to use it.'); had = true; });
   }

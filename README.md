@@ -25,6 +25,7 @@ When you change any file, bump `VERSION` in `sw.js`, or phones keep serving the 
 |---|---|
 | `js/program.js` | Built-in program, week/day logic, lighter-week halving |
 | `js/progress.js` | Session entries, last-time lookups, summaries |
+| `js/week.js` | Weekly overview: day slots, statuses, moves and skips |
 | `js/progression.js` | Automatic progression ladders (pure functions, unit-tested) |
 | `js/timer.js` | Interval / EMOM timer, sounds, wake lock |
 | `js/db.js` | IndexedDB |
@@ -34,6 +35,9 @@ When you change any file, bump `VERSION` in `sw.js`, or phones keep serving the 
 
 ## Tests
 `node --test tests/*.test.mjs` (Node 18+, no dependencies).
+
+## Week screen
+The app opens to the current week: each day's session and its status. Tap Start to log today's session; finishing returns to the week. A missed session can be done today, moved to a later day (Saturday is the make-up day) or skipped.
 
 ## Automatic progression (strength days)
 Each strength exercise has a ladder (reps, then bell, band, tempo or level). Hit every prescribed set and it moves up a step next session; miss any set, or mark it "That was a grind", and it repeats. Lighter weeks hold the step with half the sets. It never steps back automatically. See `docs/auto-progression-plan.md`.

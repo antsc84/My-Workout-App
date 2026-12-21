@@ -113,6 +113,31 @@ select.txt { appearance: none; -webkit-appearance: none; }
 .switch { margin: 16px 0; }
 .switch summary { padding: 14px 4px; color: var(--muted); min-height: 44px; }
 
+/* week overview */
+.weekhead { display: flex; align-items: center; gap: 8px; }
+.weekhead .wt { flex: 1; text-align: center; }
+.weekhead h1 { margin: 0; font-size: 26px; }
+.bar { height: 10px; background: var(--card2); border-radius: 99px; overflow: hidden; margin: 4px 0 6px; }
+.bar i { display: block; height: 100%; background: var(--good); border-radius: 99px; }
+.barline { display: flex; justify-content: space-between; align-items: center; color: var(--muted); font-size: 15px; margin-bottom: 6px; }
+.barline b { color: var(--text); }
+.day { display: flex; align-items: center; gap: 12px; background: var(--card); border-radius: var(--r); padding: 12px; margin: 8px 0;
+  border: 2px solid transparent; color: var(--text); text-decoration: none; min-height: 64px; }
+.day .d { width: 44px; text-align: center; flex: 0 0 44px; }
+.day .d b { display: block; font-size: 16px; } .day .d span { color: var(--muted); font-size: 14px; }
+.day .m { flex: 1; min-width: 0; } .day .m b { display: block; font-size: 17px; } .day .m span { color: var(--muted); font-size: 14px; }
+.day .st { font-size: 14px; font-weight: 800; padding: 6px 11px; border-radius: 999px; white-space: nowrap; background: var(--card2); color: var(--muted); }
+.day.done .st { background: #173d26; color: #7ee2a0; }
+.day.miss .st { background: #3a2f12; color: #f5c451; }
+.day.prog .st { background: #14304f; color: #a9d2ff; }
+.day.skip { opacity: .6; }
+.day.rest { opacity: .5; }
+.day.istoday { border-color: var(--accent); background: #241a12; }
+.day.done.istoday { border-color: var(--good); background: #13241a; }
+.day .go { background: var(--accent); color: var(--accent-ink); font-weight: 800; border-radius: 12px; padding: 12px 18px; font-size: 17px; text-decoration: none; }
+.daymenu { background: var(--card2); border-radius: var(--r); padding: 4px 12px 8px; margin: -4px 0 10px; }
+.daymenu .btn.danger { width: 100%; }
+
 /* lists */
 .list { display: flex; flex-direction: column; gap: 8px; }
 .item { display: block; background: var(--card); border-radius: 12px; padding: 12px 14px; color: var(--text); text-decoration: none; }

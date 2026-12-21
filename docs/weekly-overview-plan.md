@@ -1,6 +1,6 @@
 # Plan: weekly overview as the home screen
 
-Status: **draft, awaiting decisions** (see the end). Nothing is implemented yet.
+Status: **implemented** on this branch (v1.2.0). Decisions are recorded at the end; where they differ from the plan above, the decisions win.
 Mockup: `docs/mockups/weekly-overview.png` (source: `weekly-overview.html`).
 
 ## Goal
@@ -38,8 +38,17 @@ Open the app to the whole week and where you stand, start today's session from t
 - Bump `VERSION` in `sw.js` and `js/app.js` (v1.2.0).
 - Tests: Node unit tests for the week-status logic (done, missed, today, optional, rest, a session moved to another day); Playwright checks of the flow in iPhone emulation, including upgrading from v1.1.0 with existing data.
 
-## Open decisions
-1. **Missed sessions:** if you do Wednesday's session on Thursday, does Thursday's scheduled session still show as today's (so you'd do two), or does the week shift by a day?
-2. **Counting:** 5 sessions a week, with Saturday optional and not counted. Correct?
-3. **Upcoming days:** show a preview of targets (as in the mockup), or just the session name?
-4. **"Progress this week" card:** keep it, or leave the week screen to the day list only?
+## Decisions (21 Dec 2026)
+1. Missed sessions do not shift the week. A missed (or upcoming) session can be done today, moved to a later day this week (Saturday, the optional day, is highlighted as the make-up day), or skipped. Skipped stays marked as skipped. Moves and skips can be undone.
+2. 5 required sessions a week; Saturday's long session is optional and not counted.
+3. The week view shows day, session name and status only: no targets.
+4. No "Progress this week" card (read as "leave it out"; easy to add back).
+
+## As built
+- Week rows: Done, In progress, Today (Start/Continue), Missed, Upcoming, Skipped, Optional, Not done (past optional), Rest. Moved sessions show on their new day with "Moved from Wed".
+- Tap a missed, upcoming, skipped or optional row for its actions; tap a done row to view or edit it.
+- Moves and skips are stored in settings (`settings.plan`), so they are included in CSV backups.
+- Sessions now record the day they were scheduled for (`session.slot`). Older sessions are matched to their day automatically.
+- The app now checks for a new version each time it opens or comes back to the foreground.
+- Fixed: interval card showed its description twice.
+- Tests: `tests/week.test.mjs` (8 cases). Playwright: upgraded from v1.1.0 with existing data, then move, do-it-today, finish-returns-to-week, skip/undo, week navigation.
