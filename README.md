@@ -11,7 +11,7 @@ A home-gym workout tracker for a 12-week kettlebell + conditioning program. Offl
 Repo **Settings > Pages > Build and deployment**: Source "Deploy from a branch", branch `main`, folder `/ (root)`.
 
 ## Updating the app
-When you change any file, bump `VERSION` in `sw.js`, or phones keep serving the old cached copy. Bump `VERSION` in `js/app.js` to match. The app checks on every open and shows an "Update ready" card: Update now reloads into the new version, Later leaves it until the next open.
+When you change any file, bump `VERSION` in `sw.js`, or phones keep serving the old cached copy. Bump `VERSION` in `js/app.js` to match. The app checks on every open and shows an "Update ready" pop-up; Update now reloads into the new version. It waits for the interval timer and the retest form.
 
 ## Data
 - Stored in IndexedDB on the phone only. Deleting the home-screen app deletes the data.

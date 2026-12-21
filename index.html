@@ -19,9 +19,9 @@
 <body>
   <main id="view"><p class="pad muted">Loading…</p></main>
   <div id="timer" class="timer" hidden></div>
-  <div id="update" role="status" hidden>
-    <div class="u-text"><b>Update ready</b><span>Takes a second. Your workouts stay saved.</span></div>
-    <div class="u-btns"><button class="btn" data-act="update-later">Later</button><button class="btn primary" data-act="update-now">Update now</button></div>
+  <div id="update" role="alertdialog" aria-modal="true" aria-labelledby="u-title" aria-describedby="u-text" hidden>
+    <div class="u-card"><b id="u-title">Update ready</b><p id="u-text">Takes a second. Your workouts stay saved.</p>
+      <button class="btn primary big" data-act="update-now">Update now</button></div>
   </div>
   <div id="toast" role="status" aria-live="polite"></div>
   <nav>

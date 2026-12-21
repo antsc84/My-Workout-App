@@ -27,8 +27,11 @@ function toast(msg) {
   clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 2200);
 }
 
-/** Card offering the new version. The timer covers it, and it hides on the retest form, which is not saved until you tap Save. */
-function showUpdate(on) { $('#update').hidden = !on; document.body.classList.toggle('hasupdate', on); }
+/** Pop-up for a new version. The timer covers it, and it waits while the retest form is open, which is not saved until you tap Save. */
+function showUpdate() {
+  $('#update').hidden = false;
+  if (ui.route.split('/')[0] !== 'retest') document.activeElement?.blur(); // close the keyboard, so the pop-up is centred
+}
 
 function findSession(id) {
   if (ui.draft && ui.draft.id === id) return ui.draft;
@@ -814,7 +817,6 @@ const actions = {
   setdel(d) { const { s, e } = entryOf(d); if (e.sets.length > 1) { e.sets.pop(); saveSession(s); render(); } },
   note(d) { ui.notes.add(d.k); render(); },
   timer(d) { openTimer(d.s, d.ex); },
-  'update-later'() { showUpdate(false); }, // the new version loads by itself the next time the app opens
   'update-now'() {
     try { sessionStorage.setItem('updated', '1'); } catch { /* only skips the confirmation */ }
     location.reload();
@@ -1014,7 +1016,7 @@ async function init() {
       document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => {}); });
     }).catch(() => {});
     let had = !!navigator.serviceWorker.controller;
-    navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) showUpdate(true); had = true; });
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) showUpdate(); had = true; });
   }
   // Day rollover while the app stays open.
   let day = todayISO();
