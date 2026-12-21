@@ -10,7 +10,7 @@ import { Timer, intervalSegments, emomSegments, fmtClock, prefs, unlockAudio, so
 import { toCSV, fromCSV } from './csv.js';
 import { lineChart } from './chart.js';
 
-const VERSION = '1.4.1';
+const VERSION = '1.4.2';
 const S = { settings: null, exercises: [], sessions: [], retests: [] };
 const ui = { route: 'week', from: 'week', weekOffset: 0, menu: null, todayDay: null, draft: null, notes: new Set(), pick: new Set(), retest: null, timer: null };
 
@@ -39,6 +39,31 @@ function showUpdated() {
   $('#updated-text').textContent = `You are on version ${VERSION}.`;
   setTimeout(() => { $('#updated').hidden = true; }, 2500);
 }
+
+/** Warnings for the two actions that cannot be undone. The red button stays off until the word is typed. */
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+const DANGER = {
+  reset: { word: 'RESET', title: 'Reset exercises?', button: 'Reset exercises',
+    lose: () => 'You will lose any exercises you added and any changes to sets, reps, targets, notes and order.',
+    keep: () => 'Your logged sessions, retests and settings are kept.' },
+  erase: { word: 'ERASE', title: 'Erase all data?', button: 'Erase everything',
+    lose: () => `You will lose ${plural(S.sessions.length, 'session')}, ${plural(S.retests.length, 'retest')}, your exercise changes and your settings.`,
+    keep: () => 'Without a backup, there is no way to get them back.' },
+};
+function openDanger(kind) {
+  const d = DANGER[kind], le = S.settings.lastExport;
+  $('#danger').innerHTML = `<div class="u-card"><b id="danger-title">${d.title}</b>
+    <p class="lose">${esc(d.lose())}</p><p>${esc(d.keep())} This cannot be undone.</p>
+    <button class="btn big" data-act="export">Export a backup first</button>
+    <p class="small">Last backup: ${le ? esc(new Date(le).toLocaleDateString()) : 'never'}</p>
+    <label class="lbl" for="danger-word">Type ${d.word} to continue</label>
+    <input class="txt" id="danger-word" data-word="${d.word}" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false">
+    <button class="btn big solid-danger" id="danger-go" data-act="danger-go" data-k="${kind}" disabled>${d.button}</button>
+    <button class="btn primary big" data-act="danger-cancel">Cancel</button></div>`;
+  $('#danger').hidden = false;
+}
+function closeDanger() { $('#danger').hidden = true; $('#danger').innerHTML = ''; }
+function dangerTyped() { const w = $('#danger-word'); return !!w && w.value.trim().toUpperCase() === w.dataset.word; }
 
 function findSession(id) {
   if (ui.draft && ui.draft.id === id) return ui.draft;
@@ -608,7 +633,8 @@ function viewSettings() {
     <label class="btn big filebtn">Import from CSV<input type="file" id="importfile" accept=".csv,text/csv,text/plain" hidden></label>
   </section>
   <section class="card"><div class="ch"><h3>Reset</h3></div>
-    <button class="btn danger" data-act="reset-program">Reset exercises to the built-in program</button>
+    <p class="muted">Each one shows a warning first, and nothing happens until you type a word to confirm.</p>
+    <button class="btn danger" data-act="reset-program">Reset exercises</button>
     <button class="btn danger" data-act="erase">Erase all data</button>
   </section>
   <p class="muted pad">Install: open in Safari, tap Share, then Add to Home Screen. Version ${VERSION}.</p>`;
@@ -706,6 +732,7 @@ function render() {
 
 function route() {
   const prev = ui.route;
+  closeDanger();
   ui.route = location.hash.slice(1) || 'week';
   if (ui.route === 'week' && prev !== 'week') ui.menu = null;
   if (ui.route === 'week' || ui.route === 'history') ui.from = ui.route;
@@ -904,16 +931,19 @@ const actions = {
     }
     S.settings.lastExport = Date.now(); saveSettings(); render(); toast('Exported');
   },
-  'reset-program'() {
-    if (!confirm('Replace all exercises with the built-in 12-week program? Your logged sessions are kept.')) return;
-    for (const e of S.exercises) del('exercises', e.id);
-    S.exercises = defaultExercises(); S.exercises.forEach((e) => put('exercises', e)); ui.draft = null; toast('Program reset'); render();
-  },
-  async erase() {
-    if (!confirm('Erase ALL data on this phone: sessions, retests and settings? Export first if unsure.')) return;
-    if (!confirm('Really erase everything?')) return;
-    const fresh = { settings: defaultSettings(), exercises: defaultExercises(), sessions: [], retests: [] };
-    await replaceAll(fresh); Object.assign(S, fresh); window.setTheme(S.settings.theme); ui.draft = null; toast('All data erased'); location.hash = '#today'; render();
+  'reset-program'() { openDanger('reset'); },
+  erase() { openDanger('erase'); },
+  'danger-cancel'() { closeDanger(); },
+  async 'danger-go'(d) {
+    if (!dangerTyped()) return;
+    closeDanger();
+    if (d.k === 'reset') {
+      for (const e of S.exercises) del('exercises', e.id);
+      S.exercises = defaultExercises(); S.exercises.forEach((e) => put('exercises', e)); ui.draft = null; toast('Exercises reset'); render();
+    } else if (d.k === 'erase') {
+      const fresh = { settings: defaultSettings(), exercises: defaultExercises(), sessions: [], retests: [] };
+      await replaceAll(fresh); Object.assign(S, fresh); window.setTheme(S.settings.theme); ui.draft = null; toast('All data erased'); location.hash = '#week'; render();
+    }
   },
   'ex-move'(d) {
     const x = exById(d.id); const list = S.exercises.filter((e) => e.day === x.day).sort((a, b) => a.order - b.order);
@@ -985,7 +1015,10 @@ function onField(ev, rerender) {
   const structural = el.tagName === 'SELECT' || el.type === 'checkbox' || el.type === 'date' || el.hasAttribute('data-rerender');
   if (rerender && structural) render();
 }
-document.addEventListener('input', (ev) => onField(ev, false));
+document.addEventListener('input', (ev) => {
+  if (ev.target.id === 'danger-word') { $('#danger-go').disabled = !dangerTyped(); return; }
+  onField(ev, false);
+});
 document.addEventListener('change', (ev) => {
   if (ev.target.id === 'importfile') { importFile(ev.target.files[0]); ev.target.value = ''; return; }
   onField(ev, true);

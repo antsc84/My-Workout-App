@@ -115,7 +115,10 @@ button { font: inherit; color: inherit; }
 
 /* inputs */
 .txt, .note { width: 100%; font-size: 17px; padding: 12px; min-height: 50px; border-radius: 12px; border: 2px solid var(--line); background: var(--bg); color: var(--text); }
-select.txt { appearance: none; -webkit-appearance: none; }
+select.txt, input[type="date"].txt { appearance: none; -webkit-appearance: none; }
+/* iPhone Safari gives date fields their own minimum width and centres the text */
+input[type="date"].txt { display: block; min-width: 0; max-width: 100%; text-align: left; }
+input[type="date"].txt::-webkit-date-and-time-value { text-align: left; margin: 0; }
 .note { min-height: 60px; margin-top: 8px; resize: vertical; }
 .note.tall { min-height: 140px; }
 .toggle { display: flex; align-items: center; gap: 12px; min-height: var(--tap); }
@@ -227,3 +230,10 @@ a.btn { display: flex; align-items: center; justify-content: center; text-decora
 #updated p { margin-bottom: 4px; }
 @keyframes fade { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .popup { animation: none; } }
+
+/* warning pop-up: near the top, so the iPhone keyboard does not cover it */
+#danger { align-items: flex-start; padding: calc(var(--safe-t) + 16px) 24px 24px; overflow-y: auto; touch-action: pan-y; }
+#danger .u-card p { margin: 6px 0 10px; } #danger .lose { color: var(--text); font-weight: 600; } #danger .small { font-size: 14px; }
+#danger .lbl { display: block; } #danger .txt { text-align: center; font-weight: 700; } #danger .btn { margin-top: 10px; }
+.solid-danger { background: var(--hard); color: #fff; }
+.btn:disabled { opacity: .4; }
