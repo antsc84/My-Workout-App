@@ -121,6 +121,31 @@ function singleRow(sid, exId, entry, key, step, unit, label) {
     <button class="tick" data-act="tick" data-s="${sid}" data-ex="${exId}" data-i="0" aria-label="Mark done">&#10003;</button></div>`;
 }
 
+/** Target for an exercise in a session: the progression goal, or the program prescription. */
+function targetText(ex, entry, week) {
+  if (isAuto(ex) && entry) return goalText(ex, entryGoal(ex, entry), S.settings, entry.light);
+  if (ex.kind === 'interval') { const p = prescription(ex, week, S.settings); return p.block ? `${p.rounds} hard rounds` : 'No block set'; }
+  return rxText(ex, week, S.settings);
+}
+
+/** What the target alone does not say: the steps, structure, options and notes. Same on every screen. */
+function howHtml(ex, week, entry, withItems) {
+  const lines = [];
+  switch (ex.kind) {
+    case 'interval': { const b = intervalBlock(ex, week, S.settings); if (b) lines.push(b.name); break; }
+    case 'emom': {
+      const g = isAuto(ex) && entry ? entryGoal(ex, entry) : null;
+      lines.push(`At the start of every minute do ${g ? g.reps : ex.reps} swings, then rest until the next minute.`);
+      break;
+    }
+    case 'cardio': if ((ex.modes || []).length) lines.push(`Choose: ${ex.modes.join(', ')}`); break;
+    case 'cossack': if ((ex.levels || []).length) lines.push(`Levels: ${ex.levels.map((l, i) => `${i + 1}. ${l}`).join(', ')}`); break;
+  }
+  if (ex.note) lines.push(ex.note);
+  const list = withItems && ex.kind === 'checklist' ? `<ul class="how">${(ex.items || []).map((i) => `<li>${esc(i)}</li>`).join('')}</ul>` : '';
+  return list + (lines.length ? `<p class="how">${lines.map(esc).join('<br>')}</p>` : '');
+}
+
 function card(ex, entry, session) {
   const sid = session.id, week = weekOf(session.date, S.settings);
   const last = lastEntry(ex.id, session, S.sessions);
@@ -184,7 +209,7 @@ function card(ex, entry, session) {
     if (v) body += `<div class="verdict ${v.tone}">${esc(v.text)}</div>`;
   }
   const noteOpen = entry.note || ui.notes.has(nkey);
-  const rx = auto ? goalText(ex, goal, S.settings, entry.light) : rxText(ex, week, S.settings);
+  const rx = targetText(ex, entry, week);
   const reason = auto && entry.reason ? REASONS[entry.reason] : '';
   let picker = '';
   if (auto && ex.kind !== 'time') {
@@ -198,7 +223,7 @@ function card(ex, entry, session) {
   return `<section class="card ${performed(entry) ? 'has' : ''}" id="c-${ex.id}">
     <div class="ch"><h3>${esc(ex.name)}</h3><span class="rx">${esc(rx)}</span></div>
     ${reason ? `<p class="reason r-${entry.reason}">${esc(reason)}</p>` : ''}
-    ${ex.note ? `<p class="muted">${esc(ex.note)}</p>` : ''}
+    ${howHtml(ex, week, entry, false)}
     ${last ? `<p class="last">${esc(lastText(last, ex))}</p>` : ''}
     ${body}${picker}
     ${noteOpen ? `<textarea class="note" placeholder="Note" data-bind="s|${sid}|entries.${ex.id}.note">${esc(entry.note)}</textarea>`
@@ -300,24 +325,49 @@ function slotRow(slot) {
   return `<a class="day ${cls} ${isToday ? 'istoday' : ''}" href="${href}">${main}</a>`;
 }
 
-/** Read-only preview of a session that is not being logged: exercises, targets and actions. */
-function slotPreview(slot, wk) {
+/** One exercise on the detail screen: the same layout whether the day is done, missed or upcoming. */
+function detailCard(ex, entry, week, session, done) {
+  const reason = isAuto(ex) && entry?.reason ? REASONS[entry.reason] : '';
+  let result = '';
+  if (done) {
+    const did = entry && performed(entry);
+    const v = did ? verdict(ex, entry, S.settings) : null;
+    result = `<p class="did ${did ? '' : 'none'}"><b>Done:</b> ${esc(did ? summary(entry, ex) : 'Not logged')}</p>`
+      + (v ? `<div class="verdict ${v.tone}">${esc(v.text)}</div>` : '')
+      + (entry?.note ? `<p class="muted">Note: ${esc(entry.note)}</p>` : '');
+  } else {
+    const last = lastEntry(ex.id, session, S.sessions);
+    if (last) result = `<p class="last">${esc(lastText(last, ex))}</p>`;
+  }
+  return `<section class="card" id="c-${ex.id}"><div class="ch"><h3>${esc(ex.name)}</h3><span class="rx">${esc(targetText(ex, entry, week))}</span></div>
+    ${reason ? `<p class="reason r-${entry.reason}">${esc(reason)}</p>` : ''}${howHtml(ex, week, entry, true)}${result}</section>`;
+}
+
+/** Read-only detail of a day that is not being logged: done (what you did), or missed/upcoming (what to do). */
+function viewDetail(slot) {
   const today = todayISO();
-  const tmp = { id: 'preview', date: slot.effDate < today ? today : slot.effDate, entries: {}, createdAt: Date.now() };
-  const week = weekOf(slot.date, S.settings);
+  const done = !!slot.session;
+  let session = slot.session, week;
+  if (done) week = weekOf(session.date, S.settings);
+  else {
+    week = weekOf(slot.date, S.settings);
+    session = { id: 'preview', date: slot.effDate < today ? today : slot.effDate, entries: {}, createdAt: Date.now() };
+  }
   const list = exercisesFor(slot.day, week, S.exercises, S.settings);
-  const items = list.map((ex) => {
-    const e = newEntry(ex, week, S.settings, lastEntry(ex.id, tmp, S.sessions), lastNormal(ex.id, tmp, S.sessions));
-    const rx = isAuto(ex) ? goalText(ex, entryGoal(ex, e), S.settings, e.light) : rxText(ex, week, S.settings);
-    const reason = isAuto(ex) && e.reason ? REASONS[e.reason] : '';
-    const items2 = ex.kind === 'checklist' ? `<div class="muted">${(ex.items || []).map(esc).join(' &middot; ')}</div>` : '';
-    return `<div class="pv"><div class="ch"><b>${esc(ex.name)}</b><span class="rx">${esc(rx)}</span></div>
-      ${reason ? `<span class="reason r-${e.reason}">${esc(reason)}</span>` : ''}${items2}</div>`;
+  const cards = list.map((ex) => {
+    const entry = done ? session.entries[ex.id]
+      : newEntry(ex, week, S.settings, lastEntry(ex.id, session, S.sessions), lastNormal(ex.id, session, S.sessions));
+    return detailCard(ex, entry, week, session, done);
   }).join('');
+  const ids = new Set(list.map((e) => e.id));
+  const extras = done ? Object.entries(session.entries).filter(([id, e]) => !ids.has(id) && performed(e))
+    .map(([, e]) => `<section class="card"><div class="ch"><h3>${esc(e.name)}</h3></div><p class="did"><b>Done:</b> ${esc(summary(e))}</p></section>`).join('') : '';
+
   const current = mondayOf(slot.date) === mondayOf(today);
   const btn = (act, label, cls = '') => `<button class="btn big ${cls}" data-act="${act}" data-date="${slot.date}">${label}</button>`;
   let actions = '';
-  if (current) {
+  if (done) actions = `<a class="btn big primary" href="#slot/${slot.date}/edit">Edit log</a>`;
+  else if (current) {
     if (slot.status === 'skipped') actions += btn('slot-undo', 'Undo skip', 'primary');
     else {
       actions += btn('slot-today', slot.effDate === today ? 'Start now' : 'Do it today', 'primary');
@@ -329,11 +379,18 @@ function slotPreview(slot, wk) {
     }
   }
   const [, pill] = STATUS[slot.status] || ['', ''];
-  return `<header class="top"><a class="back" href="#week">&lsaquo; Week ${wk}</a>
-    <div class="date">${esc(fmtDate(slot.effDate, { weekday: 'long', day: 'numeric', month: 'long' }))}${slot.from ? ` &middot; moved from ${esc(dayShort(slot.from))}` : ''}</div>
-    <div class="badges">${weekBadge(wk)}${pill ? `<span class="badge">${pill}</span>` : ''}</div><h1>${esc(DAY_NAMES[slot.day])}</h1>
-    <p class="muted">Preview. Targets can change if you log these exercises before then.</p></header>
-    <section class="card">${items || '<p class="muted">No exercises.</p>'}</section>${actions}`;
+  const shown = done ? session.date : slot.effDate;
+  const sub = done
+    ? (session.completedAt ? `Finished ${fmtDate(session.date, { weekday: 'short', day: 'numeric', month: 'short' })}, ${new Date(session.completedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : 'Logged, not marked finished')
+      + (session.date !== slot.date ? `. Scheduled for ${fmtDate(slot.date)}` : '')
+    : 'Targets as they stand now. They can change if you log these exercises before then.';
+  return `<header class="top"><a class="back" href="#week">&lsaquo; Week ${week}</a>
+    <div class="date">${esc(fmtDate(shown, { weekday: 'long', day: 'numeric', month: 'long' }))}${slot.from ? ` &middot; moved from ${esc(dayShort(slot.from))}` : ''}</div>
+    <div class="badges">${weekBadge(week)}${pill ? `<span class="badge">${pill}</span>` : ''}</div><h1>${esc(DAY_NAMES[slot.day])}</h1>
+    <p class="muted">${esc(sub)}</p></header>
+    ${cards || '<p class="muted">No exercises.</p>'}${extras}
+    ${done && session.note ? `<section class="card"><div class="lbl">Session note</div><p>${esc(session.note)}</p></section>` : ''}
+    ${actions}`;
 }
 
 function viewWeek() {
@@ -361,14 +418,15 @@ function viewWeek() {
       ${TRAINING_DAYS.map((d) => `<button class="chip" data-act="today-day" data-d="${d}">${esc(DAY_NAMES[d])}</button>`).join('')}</div></details>` : ''}`;
 }
 
-function viewSlot(date) {
+function viewSlot(date, edit) {
   const today = todayISO();
   const monday = mondayOf(date);
   const w = buildWeek(monday, today, S.settings, S.sessions);
   const slot = w.slots.find((x) => x.kind !== 'extra' && x.date === date);
   if (!slot || slot.kind === 'rest') return `<p class="pad">Nothing scheduled. <a href="#week">Back to the week</a></p>`;
   let session = slot.session;
-  if (!session && !['today', 'progress'].includes(slot.status)) return slotPreview(slot, weekOf(date, S.settings));
+  const loggable = ['today', 'progress'].includes(slot.status);
+  if (!loggable && !(edit && session)) return viewDetail(slot);
   if (!session) {
     if (!ui.draft || ui.draft.slot !== date || ui.draft.date !== today) { ui.draft = buildSession(today, slot.day); ui.draft.slot = date; }
     session = ui.draft;
@@ -377,7 +435,8 @@ function viewSlot(date) {
   const done = session.completedAt
     ? `<p class="finished">&#10003; Finished at ${new Date(session.completedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}. Changes still save.</p>`
     : `<button class="btn primary big" data-act="finish" data-s="${session.id}">Finish session</button>`;
-  return `<header class="top"><a class="back" href="#week">&lsaquo; Week ${wk}</a>
+  const back = loggable ? `<a class="back" href="#week">&lsaquo; Week ${wk}</a>` : `<a class="back" href="#slot/${date}">&lsaquo; Done editing</a>`;
+  return `<header class="top">${back}
     <div class="date">${esc(fmtDate(session.date, { weekday: 'long', day: 'numeric', month: 'long' }))}</div>
     <div class="badges">${weekBadge(wk)}</div><h1>${esc(DAY_NAMES[slot.day])}</h1>
     ${slot.date !== session.date ? `<p class="muted">Scheduled for ${esc(fmtDate(slot.date))}</p>` : ''}</header>
@@ -596,9 +655,9 @@ function viewExercise(id) {
 
 // ---------------------------------------------------------------- render
 function render() {
-  const [r, arg] = ui.route.split('/');
+  const [r, arg, arg2] = ui.route.split('/');
   const views = {
-    week: viewWeek, slot: () => viewSlot(arg), today: viewToday, history: viewHistory, session: () => viewSession(arg), retests: viewRetests,
+    week: viewWeek, slot: () => viewSlot(arg, arg2 === 'edit'), today: viewToday, history: viewHistory, session: () => viewSession(arg), retests: viewRetests,
     retest: () => viewRetestForm(arg), settings: viewSettings, program: viewProgram, exercise: () => viewExercise(arg),
   };
   $('#view').innerHTML = (views[r] || viewWeek)();

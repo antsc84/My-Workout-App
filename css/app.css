@@ -135,9 +135,6 @@ select.txt { appearance: none; -webkit-appearance: none; }
 .day.istoday { border-color: var(--accent); background: #241a12; }
 .day.done.istoday { border-color: var(--good); background: #13241a; }
 .day .go { background: var(--accent); color: var(--accent-ink); font-weight: 800; border-radius: 12px; padding: 12px 18px; font-size: 17px; text-decoration: none; }
-.pv { padding: 10px 0; border-bottom: 1px solid var(--line); }
-.pv:last-child { border-bottom: 0; }
-.pv .ch b { font-size: 17px; }
 .daymenu { background: var(--card2); border-radius: var(--r); padding: 4px 12px 8px; margin: -4px 0 10px; }
 .daymenu .btn.danger { width: 100%; }
 
@@ -190,3 +187,11 @@ body.timing nav { display: none; }
 #toast { position: fixed; left: 50%; bottom: calc(var(--safe-b) + 80px); transform: translateX(-50%) translateY(20px); opacity: 0;
   background: #fff; color: #111; padding: 12px 18px; border-radius: 999px; font-weight: 700; transition: .2s; pointer-events: none; z-index: 30; }
 #toast.show { opacity: 1; transform: translateX(-50%); }
+
+/* exercise details, same on logging, done and preview screens */
+.how { color: var(--muted); font-size: 15px; margin: 6px 0 4px; line-height: 1.45; }
+ul.how { padding-left: 20px; }
+ul.how li { margin: 2px 0; }
+.did { margin: 8px 0 0; font-size: 16px; }
+.did.none { color: var(--muted); }
+a.btn { display: flex; align-items: center; justify-content: center; text-decoration: none; }

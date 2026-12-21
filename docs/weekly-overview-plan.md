@@ -46,7 +46,7 @@ Open the app to the whole week and where you stand, start today's session from t
 
 ## As built
 - Week rows: Done, In progress, Today (Start/Continue), Missed, Upcoming, Skipped, Optional, Not done (past optional), Rest. Moved sessions show on their new day with "Moved from Wed".
-- Tap any day's card to open it: today opens the logging screen (nothing is saved until you log something); a done day opens what you logged; any other day opens a read-only preview of its exercises and current targets, with Start now / Do it today, Move to, Skip (or Undo skip) at the bottom. Actions only appear for the current week.
+- Tap any day's card to open it. Today opens the logging screen (nothing is saved until you log something). Every other day opens the same detail screen: one card per exercise with its target, the reason for it, and its details (complex steps, warm-up and mobility items, interval and EMOM structure, cardio options, Cossack levels, notes). A done day adds what you did and the progression verdict, with an Edit log button. A missed or upcoming day adds what you did last time, with Start now / Do it today, Move to and Skip (or Undo skip) for the current week. The logging screen shows the same exercise details.
 - Moves and skips are stored in settings (`settings.plan`), so they are included in CSV backups.
 - Sessions now record the day they were scheduled for (`session.slot`). Older sessions are matched to their day automatically.
 - The app now checks for a new version each time it opens or comes back to the foreground.
