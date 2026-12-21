@@ -39,6 +39,7 @@ export function defaultSettings() {
     retestWeeks: [4, 8, 12],
     sound: true,
     vibrate: true,
+    theme: 'auto', // auto (match the phone) | light | dark
   };
 }
 

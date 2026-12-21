@@ -26,6 +26,7 @@ When you change any file, bump `VERSION` in `sw.js`, or phones keep serving the 
 | `js/program.js` | Built-in program, week/day logic, lighter-week halving |
 | `js/progress.js` | Session entries, last-time lookups, summaries |
 | `js/week.js` | Weekly overview: day slots, statuses, moves and skips |
+| `js/theme.js` | Light/dark theme, applied before the page draws |
 | `js/progression.js` | Automatic progression ladders (pure functions, unit-tested) |
 | `js/timer.js` | Interval / EMOM timer, sounds, wake lock |
 | `js/db.js` | IndexedDB |
@@ -40,6 +41,9 @@ When you change any file, bump `VERSION` in `sw.js`, or phones keep serving the 
 The app opens to the current week: each day's session and its status. Tap the card marked Today to log today's session; finishing returns to the week. A missed session can be done today, moved to a later day (Saturday is the make-up day) or skipped. A done session opens the same read-only screen from the week and from History; Edit log changes it.
 
 Start session runs a session clock and Finish session saves the minutes. The start time is stored, so the clock keeps counting with the phone locked or the app closed. Starting is optional; the time can be typed in or corrected under Edit log. Over 6 hours counts as left running and is not saved.
+
+## Light and dark mode
+Settings > Appearance: Match phone (default), Light or Dark. All colours are variables at the top of `css/app.css`; `js/theme.js` picks the set. The interval timer keeps its own colours in both. The strip behind the iPhone status bar stays dark because the installed app always shows white clock and battery text.
 
 ## Automatic progression (strength days)
 Each strength exercise has a ladder (reps, then bell, band, tempo or level). Hit every prescribed set and it moves up a step next session; miss any set, or mark it "That was a grind", and it repeats. Lighter weeks hold the step with half the sets. It never steps back automatically. See `docs/auto-progression-plan.md`.

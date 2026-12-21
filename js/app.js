@@ -10,7 +10,7 @@ import { Timer, intervalSegments, emomSegments, fmtClock, prefs, unlockAudio, so
 import { toCSV, fromCSV } from './csv.js';
 import { lineChart } from './chart.js';
 
-const VERSION = '1.2.0';
+const VERSION = '1.3.0';
 const S = { settings: null, exercises: [], sessions: [], retests: [] };
 const ui = { route: 'week', from: 'week', weekOffset: 0, menu: null, todayDay: null, draft: null, notes: new Set(), pick: new Set(), retest: null, timer: null };
 
@@ -36,7 +36,7 @@ function saveSession(s) {
   if (!S.sessions.includes(s)) { S.sessions.push(s); if (ui.draft === s) ui.draft = null; }
   put('sessions', s);
 }
-function saveSettings() { put('meta', S.settings); prefs.sound = S.settings.sound; prefs.vibrate = S.settings.vibrate; ui.draft = null; }
+function saveSettings() { put('meta', S.settings); prefs.sound = S.settings.sound; prefs.vibrate = S.settings.vibrate; window.setTheme(S.settings.theme); ui.draft = null; }
 function saveExercise(x) { put('exercises', x); ui.draft = null; }
 
 function scopeObj(scope, id) {
@@ -569,6 +569,10 @@ function viewSettings() {
     ${[1, 2, 3, 4, 5, 6, 0].map((d) => `<div class="schedrow"><span>${WEEKDAYS[d]}</span><select class="txt" data-bind="set|x|schedule.${d}">
       ${[...TRAINING_DAYS, 'OFF'].map((k) => `<option value="${k}" ${st.schedule[d] === k ? 'selected' : ''}>${esc(DAY_NAMES[k])}</option>`).join('')}</select></div>`).join('')}
   </section>
+  <section class="card"><div class="ch"><h3>Appearance</h3></div>
+    <div class="chips wrap">${[['auto', 'Match phone'], ['light', 'Light'], ['dark', 'Dark']].map(([k, l]) =>
+      `<button class="chip ${st.theme === k ? 'on' : ''}" data-act="theme" data-k="${k}" aria-pressed="${st.theme === k}">${l}</button>`).join('')}</div>
+  </section>
   <section class="card"><div class="ch"><h3>Kettlebells (kg)</h3></div>
     <div class="chips wrap">${[...st.bells].sort((a, b) => a - b).map((kg) => `<button class="chip on" data-act="bell-del" data-kg="${kg}">${kg} &times;</button>`).join('')}</div>
     <div class="row"><input class="txt" id="newbell" inputmode="decimal" placeholder="Add bell, e.g. 24"><button class="btn" data-act="bell-add">Add</button></div>
@@ -806,6 +810,7 @@ const actions = {
   setdel(d) { const { s, e } = entryOf(d); if (e.sets.length > 1) { e.sets.pop(); saveSession(s); render(); } },
   note(d) { ui.notes.add(d.k); render(); },
   timer(d) { openTimer(d.s, d.ex); },
+  theme(d) { S.settings.theme = d.k; saveSettings(); render(); },
   start(d) { const s = findSession(d.s); s.startedAt = Date.now(); saveSession(s); render(); },
   'start-cancel'(d) {
     if (!confirm('Cancel the session timer? Your logged sets are kept.')) return;
@@ -889,7 +894,7 @@ const actions = {
     if (!confirm('Erase ALL data on this phone: sessions, retests and settings? Export first if unsure.')) return;
     if (!confirm('Really erase everything?')) return;
     const fresh = { settings: defaultSettings(), exercises: defaultExercises(), sessions: [], retests: [] };
-    await replaceAll(fresh); Object.assign(S, fresh); ui.draft = null; toast('All data erased'); location.hash = '#today'; render();
+    await replaceAll(fresh); Object.assign(S, fresh); window.setTheme(S.settings.theme); ui.draft = null; toast('All data erased'); location.hash = '#today'; render();
   },
   'ex-move'(d) {
     const x = exById(d.id); const list = S.exercises.filter((e) => e.day === x.day).sort((a, b) => a.order - b.order);
@@ -981,7 +986,7 @@ async function importFile(file) {
 // ---------------------------------------------------------------- boot
 async function init() {
   try {
-    Object.assign(S, await loadAll());
+    Object.assign(S, await loadAll()); window.setTheme(S.settings.theme);
   } catch (e) {
     $('#view').innerHTML = `<p class="pad">Could not open storage: ${esc(e.message)}. Private browsing can block it.</p>`; return;
   }
