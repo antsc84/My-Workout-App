@@ -10,7 +10,7 @@ import { Timer, intervalSegments, emomSegments, fmtClock, prefs, unlockAudio, so
 import { toCSV, fromCSV } from './csv.js';
 import { lineChart } from './chart.js';
 
-const VERSION = '1.3.0';
+const VERSION = '1.4.0';
 const S = { settings: null, exercises: [], sessions: [], retests: [] };
 const ui = { route: 'week', from: 'week', weekOffset: 0, menu: null, todayDay: null, draft: null, notes: new Set(), pick: new Set(), retest: null, timer: null };
 
@@ -26,6 +26,9 @@ function toast(msg) {
   const t = $('#toast'); t.textContent = msg; t.classList.add('show');
   clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 2200);
 }
+
+/** Card offering the new version. The timer covers it, and it hides on the retest form, which is not saved until you tap Save. */
+function showUpdate(on) { $('#update').hidden = !on; document.body.classList.toggle('hasupdate', on); }
 
 function findSession(id) {
   if (ui.draft && ui.draft.id === id) return ui.draft;
@@ -685,6 +688,7 @@ function render() {
     week: viewWeek, slot: () => viewSlot(arg), today: viewToday, history: viewHistory, session: () => viewSession(arg, arg2 === 'edit'), retests: viewRetests,
     retest: () => viewRetestForm(arg), settings: viewSettings, program: viewProgram, exercise: () => viewExercise(arg),
   };
+  document.body.dataset.route = r;
   $('#view').innerHTML = (views[r] || viewWeek)();
   const tab = { session: ui.from, retest: 'retests', program: 'settings', exercise: 'settings', slot: 'week', today: 'week' }[r] || r;
   document.querySelectorAll('nav a').forEach((a) => a.classList.toggle('on', a.dataset.tab === tab));
@@ -810,6 +814,11 @@ const actions = {
   setdel(d) { const { s, e } = entryOf(d); if (e.sets.length > 1) { e.sets.pop(); saveSession(s); render(); } },
   note(d) { ui.notes.add(d.k); render(); },
   timer(d) { openTimer(d.s, d.ex); },
+  'update-later'() { showUpdate(false); }, // the new version loads by itself the next time the app opens
+  'update-now'() {
+    try { sessionStorage.setItem('updated', '1'); } catch { /* only skips the confirmation */ }
+    location.reload();
+  },
   theme(d) { S.settings.theme = d.k; saveSettings(); render(); },
   start(d) { const s = findSession(d.s); s.startedAt = Date.now(); saveSession(s); render(); },
   'start-cancel'(d) {
@@ -994,6 +1003,9 @@ async function init() {
   window.addEventListener('hashchange', route);
   setInterval(tickSessionClock, 1000);
   route();
+  try {
+    if (sessionStorage.getItem('updated')) { sessionStorage.removeItem('updated'); toast(`Updated to version ${VERSION}`); }
+  } catch { /* no confirmation */ }
   if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('sw.js').then((reg) => {
@@ -1002,7 +1014,7 @@ async function init() {
       document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => {}); });
     }).catch(() => {});
     let had = !!navigator.serviceWorker.controller;
-    navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) toast('App updated. Close and reopen to use it.'); had = true; });
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) showUpdate(true); had = true; });
   }
   // Day rollover while the app stays open.
   let day = todayISO();
