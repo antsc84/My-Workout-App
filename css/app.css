@@ -231,8 +231,9 @@ a.btn { display: flex; align-items: center; justify-content: center; text-decora
 @keyframes fade { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .popup { animation: none; } }
 
-/* warning pop-up: near the top, so the iPhone keyboard does not cover it */
-#danger { align-items: flex-start; padding: calc(var(--safe-t) + 16px) 24px 24px; overflow-y: auto; touch-action: pan-y; }
+/* warning pop-up: js/app.js fits it to the space above the keyboard; margin auto centres it but still lets it scroll */
+#danger { bottom: auto; height: 100%; padding: 16px 24px; align-items: flex-start; overflow-y: auto; touch-action: pan-y; }
+#danger .u-card { margin: auto; }
 #danger .u-card p { margin: 6px 0 10px; } #danger .lose { color: var(--text); font-weight: 600; } #danger .small { font-size: 14px; }
 #danger .lbl { display: block; } #danger .txt { text-align: center; font-weight: 700; } #danger .btn { margin-top: 10px; }
 .solid-danger { background: var(--hard); color: #fff; }

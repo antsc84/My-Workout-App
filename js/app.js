@@ -33,11 +33,11 @@ function showUpdate() {
   if (ui.route.split('/')[0] !== 'retest') document.activeElement?.blur(); // close the keyboard, so the pop-up is centred
 }
 
-/** Confirmation after an update, in the same style. Closes by itself, or on a tap. */
-function showUpdated() {
+/** "It is done" card, after an update, a reset or an erase. Closes by itself, or on a tap. */
+function showDone(title, text) {
   $('#updated').hidden = false; // shown before the text is set, so screen readers announce it
-  $('#updated-text').textContent = `You are on version ${VERSION}.`;
-  setTimeout(() => { $('#updated').hidden = true; }, 2500);
+  $('#updated-title').textContent = title; $('#updated-text').textContent = text;
+  clearTimeout(showDone.t); showDone.t = setTimeout(() => { $('#updated').hidden = true; }, 2500);
 }
 
 /** Warnings for the two actions that cannot be undone. The red button stays off until the word is typed. */
@@ -60,8 +60,23 @@ function openDanger(kind) {
     <input class="txt" id="danger-word" data-word="${d.word}" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false">
     <button class="btn big solid-danger" id="danger-go" data-act="danger-go" data-k="${kind}" disabled>${d.button}</button>
     <button class="btn primary big" data-act="danger-cancel">Cancel</button></div>`;
-  $('#danger').hidden = false;
+  $('#danger').hidden = false; fitDanger();
 }
+/** Erase only: a second pop-up after the typed word. The red button waits a moment, so a double tap cannot reach it. */
+function openLastCheck() {
+  $('#danger').innerHTML = `<div class="u-card"><b id="danger-title">Last check</b>
+    <p class="lose">Erase ${plural(S.sessions.length, 'session')} and ${plural(S.retests.length, 'retest')} from this phone for good?</p>
+    <button class="btn primary big" data-act="danger-cancel">Keep my data</button>
+    <button class="btn big solid-danger" id="danger-final" data-act="danger-final" disabled>Yes, erase everything</button></div>`;
+  setTimeout(() => { const b = $('#danger-final'); if (b) b.disabled = false; }, 1500);
+}
+/** Keeps the warning centred in the part of the screen the keyboard leaves free. */
+function fitDanger() {
+  const v = window.visualViewport; if (!v) return;
+  $('#danger').style.top = `${v.offsetTop}px`; $('#danger').style.height = `${v.height}px`;
+}
+window.visualViewport?.addEventListener('resize', fitDanger);
+window.visualViewport?.addEventListener('scroll', fitDanger);
 function closeDanger() { $('#danger').hidden = true; $('#danger').innerHTML = ''; }
 function dangerTyped() { const w = $('#danger-word'); return !!w && w.value.trim().toUpperCase() === w.dataset.word; }
 
@@ -934,16 +949,19 @@ const actions = {
   'reset-program'() { openDanger('reset'); },
   erase() { openDanger('erase'); },
   'danger-cancel'() { closeDanger(); },
-  async 'danger-go'(d) {
+  'danger-go'(d) {
     if (!dangerTyped()) return;
+    if (d.k === 'erase') { openLastCheck(); return; }
     closeDanger();
-    if (d.k === 'reset') {
-      for (const e of S.exercises) del('exercises', e.id);
-      S.exercises = defaultExercises(); S.exercises.forEach((e) => put('exercises', e)); ui.draft = null; toast('Exercises reset'); render();
-    } else if (d.k === 'erase') {
-      const fresh = { settings: defaultSettings(), exercises: defaultExercises(), sessions: [], retests: [] };
-      await replaceAll(fresh); Object.assign(S, fresh); window.setTheme(S.settings.theme); ui.draft = null; toast('All data erased'); location.hash = '#week'; render();
-    }
+    for (const e of S.exercises) del('exercises', e.id);
+    S.exercises = defaultExercises(); S.exercises.forEach((e) => put('exercises', e)); ui.draft = null; render();
+    showDone('Exercises reset', 'Your sessions and retests are still here.');
+  },
+  async 'danger-final'() {
+    closeDanger();
+    const fresh = { settings: defaultSettings(), exercises: defaultExercises(), sessions: [], retests: [] };
+    await replaceAll(fresh); Object.assign(S, fresh); window.setTheme(S.settings.theme); ui.draft = null; location.hash = '#week'; render();
+    showDone('All data erased', 'The app is back to how it started.');
   },
   'ex-move'(d) {
     const x = exById(d.id); const list = S.exercises.filter((e) => e.day === x.day).sort((a, b) => a.order - b.order);
@@ -1047,7 +1065,7 @@ async function init() {
   setInterval(tickSessionClock, 1000);
   route();
   try {
-    if (sessionStorage.getItem('updated')) { sessionStorage.removeItem('updated'); showUpdated(); }
+    if (sessionStorage.getItem('updated')) { sessionStorage.removeItem('updated'); showDone('Updated', `You are on version ${VERSION}.`); }
   } catch { /* no confirmation */ }
   if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
   if ('serviceWorker' in navigator) {
