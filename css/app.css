@@ -175,7 +175,7 @@ nav { position: fixed; left: 0; right: 0; bottom: 0; display: flex; background: 
   padding-bottom: var(--safe-b); z-index: 10; }
 nav a { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 64px;
   color: var(--muted); text-decoration: none; font-size: 13px; font-weight: 600; }
-nav a .ico { font-size: 22px; line-height: 1.1; }
+nav a .ico { width: 26px; height: 26px; margin-bottom: 2px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 nav a.on { color: var(--accent-text); }
 body.timing nav { display: none; }
 
@@ -200,7 +200,7 @@ body.timing nav { display: none; }
 @media (min-width: 600px) { .t-clock { font-size: 200px; } .t-label { font-size: 80px; } }
 
 #toast { position: fixed; left: 50%; bottom: calc(var(--safe-b) + 80px); transform: translateX(-50%) translateY(20px); opacity: 0;
-  background: var(--toast-bg); color: var(--toast-text); padding: 12px 18px; border-radius: 999px; font-weight: 700; transition: .2s; pointer-events: none; z-index: 30; }
+  background: var(--toast-bg); color: var(--toast-text); width: max-content; max-width: min(calc(100vw - 24px), 480px); text-align: center; text-wrap: balance; padding: 12px 18px; border-radius: 22px; font-weight: 700; transition: .2s; pointer-events: none; z-index: 30; }
 #toast.show { opacity: 1; transform: translateX(-50%); }
 
 /* exercise details, same on logging, done and preview screens */

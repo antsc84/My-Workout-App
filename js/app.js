@@ -24,7 +24,7 @@ function setPath(o, p, v) { const ks = p.split('.'); const last = ks.pop(); ks.r
 
 function toast(msg) {
   const t = $('#toast'); t.textContent = msg; t.classList.add('show');
-  clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 2200);
+  clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), Math.max(2200, msg.length * 65)); // longer messages stay longer
 }
 
 /** Pop-up for a new version. The timer covers it, and it waits while the retest form is open, which is not saved until you tap Save. */
@@ -194,7 +194,7 @@ function card(ex, entry, session) {
     }
     case 'emom':
       body = bellChips(sid, ex.id, entry.bell)
-        + `<button class="btn primary big" data-act="timer" data-s="${sid}" data-ex="${ex.id}">&#9654; Start EMOM timer</button>`
+        + `<button class="btn primary big" data-act="timer" data-s="${sid}" data-ex="${ex.id}">&#9654;&#xFE0E; Start EMOM timer</button>`
         + singleRow(sid, ex.id, entry, 'rounds', 1, 'min', 'Minutes completed');
       break;
     case 'complex': {
@@ -203,7 +203,7 @@ function card(ex, entry, session) {
       break;
     }
     case 'interval':
-      body = `<button class="btn primary big" data-act="timer" data-s="${sid}" data-ex="${ex.id}">&#9654; Start interval timer</button>`
+      body = `<button class="btn primary big" data-act="timer" data-s="${sid}" data-ex="${ex.id}">&#9654;&#xFE0E; Start interval timer</button>`
         + singleRow(sid, ex.id, entry, 'rounds', 1, 'rounds', 'Hard rounds completed');
       break;
     case 'cardio': {
@@ -310,7 +310,7 @@ function viewToday() {
 /** Start button, then a running clock. The start time is stored, so locking the phone or closing the app does not lose it. */
 function startBar(session) {
   if (session.completedAt) return '';
-  if (!session.startedAt) return `<button class="btn primary big" data-act="start" data-s="${session.id}">&#9654; Start session</button>`;
+  if (!session.startedAt) return `<button class="btn primary big" data-act="start" data-s="${session.id}">&#9654;&#xFE0E; Start session</button>`;
   return `<div class="sclock"><span>Session time</span><b id="sclock" data-t="${session.startedAt}">${fmtElapsed(Date.now() - session.startedAt)}</b>
     <button class="link" data-act="start-cancel" data-s="${session.id}">Cancel timer</button></div>`;
 }
