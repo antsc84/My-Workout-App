@@ -18,6 +18,24 @@ function range(a, b, step = 1) {
   if (out[out.length - 1] !== b && b > a) out.push(b);
   return out;
 }
+/**
+ * Loads an exercise can use, lightest first: single bells, plus pairs if the exercise allows them and you own two.
+ * Both hands on one load (squat, deadlift): a pair counts as its total, and is left out if a single bell weighs the same.
+ * One arm at a time (press, complex): a pair is no heavier per arm, so it comes right after the same single bell.
+ */
+const perHand = (ex) => !!ex.perSide || ex.kind === 'complex';
+const weight = (ex, s) => (perHand(ex) ? s.bell + (s.pair ? 0.01 : 0) : s.bell * (s.pair ? 2 : 1));
+export function loadsFor(ex, settings) {
+  const singles = settings.bells.map((bell) => ({ bell }));
+  const canPair = ex.prog?.pairs && ((ex.kind === 'reps' && ex.bell) || ex.kind === 'complex');
+  const pairs = canPair ? (settings.pairs || []).filter((kg) => settings.bells.includes(kg) && (perHand(ex) || !settings.bells.includes(kg * 2)))
+    .map((bell) => ({ bell, pair: true })) : [];
+  return [...singles, ...pairs].sort((a, b) => weight(ex, a) - weight(ex, b));
+}
+export const loadText = (s) => `${s.pair ? '2 x ' : ''}${s.bell}kg`;
+/** The movement changes with two bells, so it can have its own name. */
+export const exName = (ex, s) => (s?.pair ? ex.pairName || `${ex.name} (two bells)` : ex.name);
+
 const bellsOf = (settings) => [...settings.bells].sort((a, b) => a - b);
 
 /** All steps for an exercise, easiest first. Dead hang ("time") has no ladder. */
@@ -28,7 +46,7 @@ export function ladder(ex, settings) {
   switch (ex.kind) {
     case 'reps': {
       const reps = range(ex.repMin, Math.max(ex.repMin, p.top ?? ex.repMax), p.step || 1);
-      if (ex.bell) return bells.flatMap((bell) => reps.map((r) => ({ bell, sets, reps: r })));
+      if (ex.bell) return loadsFor(ex, settings).flatMap((load) => reps.map((r) => ({ ...load, sets, reps: r })));
       if (p.bands) {
         const n = Math.max(1, (settings.bands || []).length);
         return Array.from({ length: n }, (_, band) => band).flatMap((band) => reps.map((r) => ({ band, sets, reps: r })));
@@ -45,7 +63,7 @@ export function ladder(ex, settings) {
       return bells.flatMap((bell) => rs.map((r) => ({ bell, mins: ex.rounds, reps: r })));
     }
     case 'complex':
-      return bells.flatMap((bell) => range(ex.minRounds, ex.maxRounds).map((rounds) => ({ bell, rounds })));
+      return loadsFor(ex, settings).flatMap((load) => range(ex.minRounds, ex.maxRounds).map((rounds) => ({ ...load, rounds })));
     case 'cossack': {
       const n = (ex.levels || []).length;
       if (!n) return [];
@@ -57,12 +75,12 @@ export function ladder(ex, settings) {
   }
 }
 
-const loadKey = (s) => [s.bell, s.band, s.tempo, s.level].map((v) => (v == null ? '' : v)).join('|');
+const loadKey = (s) => [s.bell, s.pair ? 'pair' : '', s.band, s.tempo, s.level].map((v) => (v == null ? '' : v)).join('|');
 const amount = (s) => s.reps ?? s.m ?? s.rounds ?? 0;
 const sameStep = (a, b) => loadKey(a) === loadKey(b) && amount(a) === amount(b);
 
 /** Index of a target in the ladder; falls back to the nearest step when the ladder changed. */
-export function findStep(lad, t) {
+export function findStep(lad, t, ex) {
   if (!t) return -1;
   const exact = lad.findIndex((s) => sameStep(s, t));
   if (exact >= 0) return exact;
@@ -72,8 +90,17 @@ export function findStep(lad, t) {
     return (below.length ? below[below.length - 1] : same[0]).i;
   }
   if (t.bell != null) {
-    const lighter = lad.map((s, i) => ({ s, i })).filter((c) => c.s.bell != null && c.s.bell <= t.bell && (t.level == null || c.s.level === t.level));
-    if (lighter.length) { const b = lighter[lighter.length - 1].s.bell; return lad.findIndex((s) => s.bell === b && (t.level == null || s.level === t.level)); }
+    const w = (s) => weight(ex || {}, s);
+    const lighter = lad.map((s, i) => ({ s, i })).filter((c) => c.s.bell != null && w(c.s) <= w(t) && (t.level == null || c.s.level === t.level));
+    if (lighter.length) {
+      const best = lighter[lighter.length - 1].s;
+      const steps = lighter.filter((c) => loadKey(c.s) === loadKey(best));
+      // Same total in another form (a pair of 12s became a 24kg bell): keep the reps.
+      if (w(best) === w(t)) { const below = steps.filter((c) => amount(c.s) <= amount(t)); return (below.pop() || steps[0]).i; }
+      // The second bell is gone but the first remains (press, complex): that weight was already finished.
+      if (t.pair && best.bell === t.bell) return steps[steps.length - 1].i;
+      return steps[0].i;
+    }
   }
   return -1;
 }
@@ -85,7 +112,7 @@ export function startIndex(ex, lad, settings) {
   if (start != null && ex.kind !== 'cossack') {
     const bells = bellsOf(settings);
     const b = bells.includes(start) ? start : bells.reduce((a, c) => (Math.abs(c - start) < Math.abs(a - start) ? c : a), bells[0]);
-    const i = lad.findIndex((s) => s.bell === b);
+    const i = lad.findIndex((s) => s.bell === b && !s.pair);
     if (i >= 0) return i;
   }
   return 0;
@@ -100,14 +127,14 @@ export function entryGoal(ex, e) {
   switch (ex.kind) {
     case 'reps': {
       const g = { sets, reps: minOf('reps', ex.repMin) };
-      if (ex.bell) g.bell = e.bell;
+      if (ex.bell) { g.bell = e.bell; if (e.pair) g.pair = true; }
       else if (ex.prog?.bands) g.band = e.band ?? 0;
       else if (ex.prog?.tempos?.length) g.tempo = e.tempo ?? ex.prog.tempos[0];
       return g;
     }
     case 'carry': return { bell: e.bell, sets, m: minOf('m', ex.metres) };
     case 'emom': return { bell: e.bell, mins: ex.rounds, reps: ex.prog?.reps?.[0] ?? ex.reps };
-    case 'complex': return { bell: e.bell, rounds: typeof e.target === 'number' ? e.target : ex.minRounds };
+    case 'complex': return { bell: e.bell, ...(e.pair ? { pair: true } : {}), rounds: typeof e.target === 'number' ? e.target : ex.minRounds };
     case 'cossack': {
       const n = (ex.levels || []).length;
       const g = { level: e.level ?? 0, sets, reps: ex.reps };
@@ -150,7 +177,8 @@ export function allTicked(ex, e) {
 }
 
 function changeReason(a, b) {
-  if (a.bell !== b.bell) return 'bell';
+  if (b.pair && !a.pair) return 'pair';
+  if (a.bell !== b.bell || a.pair !== b.pair) return 'bell';
   if (a.band !== b.band) return 'band';
   if (a.tempo !== b.tempo) return 'tempo';
   if (a.level !== b.level) return 'level';
@@ -172,7 +200,7 @@ export function nextGoal(ex, last, settings, light = false) {
   const lad = ladder(ex, settings);
   if (!lad.length) return null;
   if (!last) { const i = startIndex(ex, lad, settings); return { goal: lad[i], reason: 'start', index: i, ladder: lad }; }
-  let i = findStep(lad, entryGoal(ex, last.entry));
+  let i = findStep(lad, entryGoal(ex, last.entry), ex);
   if (i < 0) i = startIndex(ex, lad, settings);
   const out = (idx, reason) => ({ goal: lad[idx], reason, index: idx, ladder: lad });
   if (light) return out(i, 'light');
@@ -186,6 +214,7 @@ export function nextGoal(ex, last, settings, light = false) {
 export const REASONS = {
   start: 'Starting point',
   bell: 'Bell up',
+  pair: 'Two bells now',
   reps: 'More reps',
   band: 'Lighter band',
   tempo: 'Slower lowering',
@@ -204,8 +233,8 @@ export const REASONS = {
 export function goalText(ex, g, settings, light = false) {
   if (!g) return '';
   const h = (v) => (light ? half(v) : v);
-  const side = ex.perSide ? '/side' : '';
-  const kg = g.bell != null ? `${g.bell}kg ` : '';
+  const side = ex.perSide && !g.pair ? '/side' : ''; // two bells work both sides at once
+  const kg = g.bell != null ? `${loadText(g)} ` : '';
   switch (ex.kind) {
     case 'reps': {
       const band = g.band != null ? `${(settings.bands || [])[g.band] ?? `Band ${g.band + 1}`} band, ` : '';
@@ -228,6 +257,8 @@ export function goalText(ex, g, settings, light = false) {
 export function applyGoal(ex, e, g) {
   e.goal = { ...g };
   if (g.bell != null) e.bell = g.bell;
+  if (g.pair) e.pair = true; else delete e.pair;
+  if (e.name) e.name = exName(ex, g);
   if (g.band != null) e.band = g.band; else delete e.band;
   if (g.tempo != null) e.tempo = g.tempo; else delete e.tempo;
   if (g.level != null) e.level = g.level;
@@ -252,12 +283,13 @@ export function verdict(ex, e, settings) {
   if (e.light) return { tone: 'info', text: 'Lighter week: this session does not change your progression.' };
   const lad = ladder(ex, settings);
   const g = entryGoal(ex, e);
-  const i = findStep(lad, g);
+  const i = findStep(lad, g, ex);
   if (!hitGoal(ex, e, g)) {
     const why = ex.kind === 'cossack' && !e.controlled && hitGoal(ex, { ...e, controlled: true }, g) ? ' (not marked controlled)' : '';
     return { tone: 'repeat', text: `Missed${why}: repeat ${goalText(ex, g, settings)} next time.` };
   }
   if (e.grind) return { tone: 'repeat', text: `Hit, but a grind: repeat ${goalText(ex, g, settings)} next time.` };
   if (i < 0 || i >= lad.length - 1) return { tone: 'top', text: 'All hit, at the top of the ladder. Holding here.' };
-  return { tone: 'up', text: `All hit. Next time: ${goalText(ex, lad[i + 1], settings)}.` };
+  const next = lad[i + 1];
+  return { tone: 'up', text: `All hit. Next time: ${!!next.pair !== !!g.pair ? `${exName(ex, next)}, ` : ''}${goalText(ex, next, settings)}.` };
 }

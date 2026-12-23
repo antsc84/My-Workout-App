@@ -1,6 +1,6 @@
 // Entries, pre-fill from last time, and double-progression suggestions.
 import { prescription, isLight, weekOf, fmtDate } from './program.js';
-import { isAuto, nextGoal, applyGoal } from './progression.js';
+import { isAuto, nextGoal, applyGoal, loadsFor, loadText, exName } from './progression.js';
 
 const half = (n) => Math.max(1, Math.ceil(n / 2));
 
@@ -72,13 +72,14 @@ export function newEntry(ex, week, settings, last, lastNormalEntry) {
   const L = last && last.entry;
   const e = { name: ex.name, kind: ex.kind, note: '', light: p.light };
   if (usesBell(ex)) e.bell = snapBell(L?.bell ?? ex.defaultBell, settings.bells);
+  if (L?.pair && L.bell === e.bell && loadsFor(ex, settings).some((l) => l.pair && l.bell === e.bell)) { e.pair = true; e.name = exName(ex, e); }
   const fromLast = (i, key, dflt) => {
     const ls = L?.sets; if (!ls || !ls.length) return dflt;
     return (ls[i] ?? ls[ls.length - 1])[key] ?? dflt;
   };
   switch (ex.kind) {
     case 'reps': {
-      const sameBell = !ex.bell || (L && L.bell === e.bell);
+      const sameBell = !ex.bell || (L && L.bell === e.bell && !!L.pair === !!e.pair);
       e.rxSets = p.sets;
       e.sets = Array.from({ length: p.sets }, (_, i) => ({ reps: sameBell ? fromLast(i, 'reps', ex.repMin) : ex.repMin, done: false }));
       break;
@@ -117,7 +118,7 @@ export function newEntry(ex, week, settings, last, lastNormalEntry) {
 
 export function summary(entry, ex) {
   if (!entry) return '';
-  const bell = entry.bell != null ? `${entry.bell}kg ` : '';
+  const bell = entry.bell != null ? `${loadText(entry)} ` : '';
   const done = (entry.sets || []).filter((s) => s.done);
   switch (entry.kind) {
     case 'reps': return done.length ? `${bell}${done.map((s) => s.reps).join('/')}` : 'not done';

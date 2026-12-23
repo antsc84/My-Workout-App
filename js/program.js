@@ -30,6 +30,7 @@ export function defaultSettings() {
     id: 'settings',
     startDate: mondayOf(todayISO()),
     bells: [8, 10, 12, 16, 20],
+    pairs: [], // weights you own two of
     // pull-up assistance bands, most assistance first
     bands: ['Heaviest (most help)', 'Heavy', 'Medium', 'Light', 'Lightest (least help)'],
     // index = JS getDay(): Sun..Sat
@@ -49,9 +50,12 @@ export function defaultExercises() {
       items: ['90/90 hip switches: 8/side', 'Cat-cow: 8', 'Band pull-aparts: 15',
         'Goblet squat hold: 30 sec', 'Dead bug: 6/side'] },
 
-    { id: 'goblet', day: 'A', kind: 'reps', name: 'Goblet squat', sets: 3, repMin: 8, repMax: 10, bell: true, defaultBell: 16, prog: {} },
-    { id: 'press', day: 'A', kind: 'reps', name: '1-arm KB press', sets: 3, repMin: 6, repMax: 8, perSide: true, bell: true, defaultBell: 12, prog: {} },
-    { id: 'deadlift', day: 'A', kind: 'reps', name: 'KB deadlift', sets: 3, repMin: 8, repMax: 10, bell: true, defaultBell: 16, prog: {} },
+    { id: 'goblet', day: 'A', kind: 'reps', name: 'Goblet squat', sets: 3, repMin: 8, repMax: 10, bell: true, defaultBell: 16, prog: { pairs: true },
+      pairName: 'Double front squat', pairNote: 'One bell in each hand, resting at your shoulders.' },
+    { id: 'press', day: 'A', kind: 'reps', name: '1-arm KB press', sets: 3, repMin: 6, repMax: 8, perSide: true, bell: true, defaultBell: 12, prog: { pairs: false },
+      pairName: 'Double KB press', pairNote: 'Press both bells together.' },
+    { id: 'deadlift', day: 'A', kind: 'reps', name: 'KB deadlift', sets: 3, repMin: 8, repMax: 10, bell: true, defaultBell: 16, prog: { pairs: true },
+      pairName: 'Double KB deadlift', pairNote: 'One bell in each hand.' },
     { id: 'swingemom', day: 'A', kind: 'emom', name: 'Swings EMOM', rounds: 10, reps: 10, defaultBell: 16, prog: { reps: [10, 12, 15] } },
 
     { id: 'hang', day: 'B', kind: 'time', name: 'Dead hang', sets: 3, note: 'Max hold', prog: {} },
@@ -63,7 +67,8 @@ export function defaultExercises() {
     { id: 'carry', day: 'B', kind: 'carry', name: 'Suitcase carry', sets: 3, metres: 30, perSide: true, defaultBell: 16, prog: { metres: [30, 40, 50] } },
 
     { id: 'complex', day: 'C', kind: 'complex', name: 'KB complex (per side)', minRounds: 4, maxRounds: 6, defaultBell: 12,
-      note: '5 clean, 5 front squat, 5 press, 5 row. Rest 60-90 sec.', prog: {} },
+      note: '5 clean, 5 front squat, 5 press, 5 row. Rest 60-90 sec.', prog: { pairs: false },
+      pairName: 'Double KB complex', pairNote: 'Both bells together for every rep.' },
     { id: 'cossack', day: 'C', kind: 'cossack', name: 'Cossack squat', sets: 2, reps: 5, perSide: true, defaultBell: 8,
       levels: ['Weight shifts', 'Supported', 'To a box', 'Bodyweight', 'Light KB'], prog: {} },
 

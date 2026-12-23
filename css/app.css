@@ -103,7 +103,7 @@ button { font: inherit; color: inherit; }
 .checkrow.on .box { background: var(--good); border-color: var(--good); color: #fff; }
 
 .reason { display: inline-block; margin: 6px 0 2px; padding: 3px 10px; border-radius: 999px; font-size: 14px; font-weight: 700; background: var(--card2); color: var(--muted); }
-.reason.r-bell, .reason.r-reps, .reason.r-band, .reason.r-tempo, .reason.r-level, .reason.r-rounds, .reason.r-metres, .reason.r-beat { background: var(--ok-bg); color: var(--ok-text); }
+.reason.r-bell, .reason.r-pair, .reason.r-reps, .reason.r-band, .reason.r-tempo, .reason.r-level, .reason.r-rounds, .reason.r-metres, .reason.r-beat { background: var(--ok-bg); color: var(--ok-text); }
 .reason.r-repeat, .reason.r-grind { background: var(--warn-bg); color: var(--warn-text); }
 .reason.r-light { background: var(--info-bg); color: var(--info-text); }
 .verdict { margin-top: 10px; padding: 12px 14px; border-radius: 12px; font-weight: 700; font-size: 17px; }

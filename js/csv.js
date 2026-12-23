@@ -31,7 +31,7 @@ export function toCSV({ settings, exercises, sessions, retests }) {
       }
       (en.sets || []).forEach((st, i) => {
         lines.push(row({ record: 'set', id: s.id, date: s.date, week, day: s.day, exercise: en.name + (en.kind === 'cardio' && en.mode ? ` (${en.mode})` : ''),
-          set: i + 1, bell_kg: en.bell, value: st[key], unit, done: st.done ? 1 : 0, note: i === 0 ? en.note : '' }));
+          set: i + 1, bell_kg: en.pair ? `2x${en.bell}` : en.bell, value: st[key], unit, done: st.done ? 1 : 0, note: i === 0 ? en.note : '' }));
         if (en.kind === 'cardio' && st.km) lines.push(row({ record: 'set', id: s.id, date: s.date, week, day: s.day, exercise: en.name, set: i + 1, value: st.km, unit: 'km', done: st.done ? 1 : 0 }));
       });
       void exId;

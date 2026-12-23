@@ -5,7 +5,7 @@ import {
 } from './program.js';
 import { newEntry, lastEntry, lastNormal, summary, lastText, performed, sessionMinutes, fmtMinutes, fmtElapsed } from './progress.js';
 import { buildWeek, moveTargets } from './week.js';
-import { isAuto, ladder, findStep, entryGoal, goalText, applyGoal, verdict, REASONS } from './progression.js';
+import { isAuto, ladder, findStep, entryGoal, goalText, applyGoal, verdict, REASONS, loadsFor, loadText, exName } from './progression.js';
 import { Timer, intervalSegments, emomSegments, fmtClock, prefs, unlockAudio, sounds } from './timer.js';
 import { toCSV, fromCSV } from './csv.js';
 import { lineChart } from './chart.js';
@@ -150,11 +150,11 @@ function stepper(bind, value, step = 1, type = 'num', mode = 'decimal') {
 function toggle(bind, on, label) {
   return `<label class="toggle"><input type="checkbox" data-bind="${bind}" data-type="bool" ${on ? 'checked' : ''}><span>${esc(label)}</span></label>`;
 }
-function bellChips(sid, exId, current) {
-  const bells = [...S.settings.bells].sort((a, b) => a - b);
-  if (current != null && !bells.includes(current)) bells.push(current);
-  return `<div class="lbl">Bell (kg)</div><div class="chips">${bells.map((kg) =>
-    `<button class="chip ${kg === current ? 'on' : ''}" data-act="bell" data-s="${sid}" data-ex="${exId}" data-kg="${kg}">${kg}</button>`).join('')}</div>`;
+function bellChips(sid, ex, entry) {
+  const loads = loadsFor(ex, S.settings); const same = (l) => l.bell === entry.bell && !!l.pair === !!entry.pair;
+  if (entry.bell != null && !loads.some(same)) loads.push({ bell: entry.bell, pair: entry.pair });
+  return `<div class="lbl">Bell (kg)</div><div class="chips ${loads.some((l) => l.pair) ? 'wrap' : ''}">${loads.map((l) =>
+    `<button class="chip ${same(l) ? 'on' : ''}" data-act="bell" data-s="${sid}" data-ex="${ex.id}" data-kg="${l.bell}" data-pair="${l.pair ? 1 : ''}">${l.pair ? '2 x ' : ''}${l.bell}</button>`).join('')}</div>`;
 }
 
 function bandChips(sid, exId, current) {
@@ -200,6 +200,7 @@ function howHtml(ex, week, entry, withItems) {
     case 'cardio': if ((ex.modes || []).length) lines.push(`Choose: ${ex.modes.join(', ')}`); break;
     case 'cossack': if ((ex.levels || []).length) lines.push(`Levels: ${ex.levels.map((l, i) => `${i + 1}. ${l}`).join(', ')}`); break;
   }
+  if (entry?.pair && ex.pairNote) lines.push(ex.pairNote);
   if (ex.note) lines.push(ex.note);
   const list = withItems && ex.kind === 'checklist' ? `<ul class="how">${(ex.items || []).map((i) => `<li>${esc(i)}</li>`).join('')}</ul>` : '';
   return list + (lines.length ? `<p class="how">${lines.map(esc).join('<br>')}</p>` : '');
@@ -211,7 +212,7 @@ function card(ex, entry, session) {
   const auto = isAuto(ex);
   const goal = auto ? entryGoal(ex, entry) : null;
   const nkey = `${sid}:${ex.id}`;
-  const side = ex.perSide ? 'each side' : '';
+  const side = ex.perSide && !entry.pair ? 'each side' : '';
   let body = '';
   switch (ex.kind) {
     case 'checklist':
@@ -219,32 +220,32 @@ function card(ex, entry, session) {
         data-act="check" data-s="${sid}" data-ex="${ex.id}" data-i="${i}"><span class="box">${entry.checked[i] ? '&#10003;' : ''}</span>${esc(it)}</button>`).join('')}</div>`;
       break;
     case 'reps':
-      body = (ex.bell ? bellChips(sid, ex.id, entry.bell) : '') + (auto && ex.prog?.bands ? bandChips(sid, ex.id, entry.band ?? 0) : '')
+      body = (ex.bell ? bellChips(sid, ex, entry) : '') + (auto && ex.prog?.bands ? bandChips(sid, ex.id, entry.band ?? 0) : '')
         + `<div class="lbl">Reps ${side}</div>` + setRows(sid, ex.id, entry, 'reps', 1, 'reps');
       break;
     case 'time':
       body = `<div class="lbl">Seconds</div>` + setRows(sid, ex.id, entry, 'sec', 5, 'sec');
       break;
     case 'carry':
-      body = bellChips(sid, ex.id, entry.bell) + `<div class="lbl">Metres ${side}</div>` + setRows(sid, ex.id, entry, 'm', 5, 'm');
+      body = bellChips(sid, ex, entry) + `<div class="lbl">Metres ${side}</div>` + setRows(sid, ex.id, entry, 'm', 5, 'm');
       break;
     case 'cossack': {
       const levels = ex.levels || [];
       body = `<div class="lbl">Regression level</div><div class="chips wrap">${levels.map((l, i) =>
         `<button class="chip ${i === entry.level ? 'on' : ''}" data-act="level" data-s="${sid}" data-ex="${ex.id}" data-i="${i}">${i + 1}. ${esc(l)}</button>`).join('')}</div>`;
-      if (entry.level === levels.length - 1) body += bellChips(sid, ex.id, entry.bell);
+      if (entry.level === levels.length - 1) body += bellChips(sid, ex, entry);
       body += `<div class="lbl">Reps ${side}</div>` + setRows(sid, ex.id, entry, 'reps', 1, 'reps');
       body += `<button class="bigtoggle ${entry.controlled ? 'on' : ''}" data-act="controlled" data-s="${sid}" data-ex="${ex.id}">
         ${entry.controlled ? '&#10003; ' : ''}All reps controlled</button>`;
       break;
     }
     case 'emom':
-      body = bellChips(sid, ex.id, entry.bell)
+      body = bellChips(sid, ex, entry)
         + `<button class="btn primary big" data-act="timer" data-s="${sid}" data-ex="${ex.id}">&#9654;&#xFE0E; Start EMOM timer</button>`
         + singleRow(sid, ex.id, entry, 'rounds', 1, 'min', 'Minutes completed');
       break;
     case 'complex': {
-      body = bellChips(sid, ex.id, entry.bell)
+      body = bellChips(sid, ex, entry)
         + singleRow(sid, ex.id, entry, 'rounds', 1, 'rounds', 'Rounds completed');
       break;
     }
@@ -273,14 +274,14 @@ function card(ex, entry, session) {
   let picker = '';
   if (auto && ex.kind !== 'time') {
     if (ui.pick.has(nkey)) {
-      const lad = ladder(ex, S.settings); const cur = findStep(lad, goal);
+      const lad = ladder(ex, S.settings); const cur = findStep(lad, goal, ex);
       picker = `<div class="lbl">Pick a target</div><div class="chips wrap">${lad.map((g, i) =>
         `<button class="chip small ${i === cur ? 'on' : ''}" data-act="pickstep" data-s="${sid}" data-ex="${ex.id}" data-i="${i}">${esc(goalText(ex, g, S.settings, entry.light))}</button>`).join('')}</div>
         <button class="link" data-act="pick" data-k="${nkey}">Close</button>`;
     } else picker = `<button class="link" data-act="pick" data-k="${nkey}">Change target</button>`;
   }
   return `<section class="card ${performed(entry) ? 'has' : ''}" id="c-${ex.id}">
-    <div class="ch"><h3>${esc(ex.name)}</h3><span class="rx">${esc(rx)}</span></div>
+    <div class="ch"><h3>${esc(exName(ex, entry))}</h3><span class="rx">${esc(rx)}</span></div>
     ${reason ? `<p class="reason r-${entry.reason}">${esc(reason)}</p>` : ''}
     ${howHtml(ex, week, entry, false)}
     ${last ? `<p class="last">${esc(lastText(last, ex))}</p>` : ''}
@@ -410,7 +411,7 @@ function detailCard(ex, entry, week, session, done) {
     const last = lastEntry(ex.id, session, S.sessions);
     if (last) result = `<p class="last">${esc(lastText(last, ex))}</p>`;
   }
-  return `<section class="card" id="c-${ex.id}"><div class="ch"><h3>${esc(ex.name)}</h3><span class="rx">${esc(targetText(ex, entry, week))}</span></div>
+  return `<section class="card" id="c-${ex.id}"><div class="ch"><h3>${esc(exName(ex, entry))}</h3><span class="rx">${esc(targetText(ex, entry, week))}</span></div>
     ${reason ? `<p class="reason r-${entry.reason}">${esc(reason)}</p>` : ''}${howHtml(ex, week, entry, true)}${result}</section>`;
 }
 
@@ -635,6 +636,9 @@ function viewSettings() {
   <section class="card"><div class="ch"><h3>Kettlebells (kg)</h3></div>
     <div class="chips wrap">${[...st.bells].sort((a, b) => a - b).map((kg) => `<button class="chip on" data-act="bell-del" data-kg="${kg}">${kg} &times;</button>`).join('')}</div>
     <div class="row"><input class="txt" id="newbell" inputmode="decimal" placeholder="Add bell, e.g. 24"><button class="btn" data-act="bell-add">Add</button></div>
+    <div class="lbl">Tap any you own two of</div>
+    <div class="chips wrap">${[...st.bells].sort((a, b) => a - b).map((kg) => `<button class="chip ${(st.pairs || []).includes(kg) ? 'on' : ''}" data-act="pair-toggle" data-kg="${kg}" aria-pressed="${(st.pairs || []).includes(kg)}">2 x ${kg}</button>`).join('')}</div>
+    ${pairInfo(st)}
   </section>
   <section class="card"><div class="ch"><h3>Pull-up bands</h3></div>
     <p class="muted">One per line, most assistance first. Band-assisted pull-ups move to the next band down the list.</p>
@@ -676,6 +680,22 @@ function viewProgram() {
     }).join('')}`;
 }
 
+/** Settings: where pairs land for squats and deadlifts, and a warning when the step up is large. */
+function pairInfo(st) {
+  if (!(st.pairs || []).length) return '<p class="muted">Pairs are used for goblet squats and deadlifts once your single bells run out. Each exercise has its own switch.</p>';
+  const loads = loadsFor({ kind: 'reps', bell: true, prog: { pairs: true } }, st);
+  const total = (l) => l.bell * (l.pair ? 2 : 1);
+  const skipped = st.pairs.filter((kg) => st.bells.includes(kg * 2)).sort((a, b) => a - b);
+  const jumps = loads.map((l, i) => [loads[i - 1], l]).filter(([a, l]) => a && l.pair && total(l) > total(a) * 1.35);
+  return `<p class="muted">Order for squats and deadlifts: ${loads.map((l) => loadText(l) + (l.pair ? ` (${total(l)}kg)` : '')).join(', ')}.</p>
+    ${skipped.length ? `<p class="muted">${skipped.map((kg) => `2 x ${kg}kg is skipped there: you have a ${kg * 2}kg bell.`).join(' ')}</p>` : ''}
+    ${jumps.map(([a, l]) => `<p class="warn">Big step: ${loadText(a)} to ${loadText(l)} (${total(l)}kg). A bell in between would help.</p>`).join('')}`;
+}
+function pairFields(x, b) {
+  return toggle(b('prog.pairs'), !!x.prog.pairs, 'Use pairs of bells (mark them in Settings)')
+    + (x.prog.pairs ? `<div class="lbl">Name with two bells</div><input class="txt" data-bind="${b('pairName')}" value="${esc(x.pairName ?? '')}">
+      <div class="lbl">Note with two bells</div><input class="txt" data-bind="${b('pairNote')}" value="${esc(x.pairNote ?? '')}">` : '');
+}
 function progToggle(x, b, note = '') {
   return `<div class="lbl">Progression</div>${toggle(b('prog.on'), x.prog.on !== false, 'Automatic progression')}
     ${note ? `<p class="muted">${note}</p>` : ''}`;
@@ -704,7 +724,7 @@ function viewExercise(id) {
   let f = '';
   switch (x.kind) {
     case 'reps': f = num('sets', 'Sets') + num('repMin', 'Reps: bottom of range') + num('repMax', 'Reps: top of range')
-      + toggle(b('perSide'), x.perSide, 'Per side') + toggle(b('bell'), x.bell, 'Uses a kettlebell') + (x.bell ? bellSel() : '')
+      + toggle(b('perSide'), x.perSide, 'Per side') + toggle(b('bell'), x.bell, 'Uses a kettlebell') + (x.bell ? bellSel() + pairFields(x, b) : '')
       + progFields(x, b); break;
     case 'time': f = num('sets', 'Sets') + progToggle(x, b, 'Target: beat your best by 5 sec'); break;
     case 'carry': f = num('sets', 'Sets') + num('metres', 'Metres', 5) + toggle(b('perSide'), x.perSide, 'Per side') + bellSel()
@@ -714,7 +734,7 @@ function viewExercise(id) {
       + bellSel('defaultBell', 'Bell for the last level (kg)') + progToggle(x, b); break;
     case 'emom': f = num('rounds', 'Minutes') + num('reps', 'Reps per minute') + bellSel()
       + listField(b('prog.reps'), 'Swings-per-minute steps (comma separated)', x.prog.reps) + progToggle(x, b); break;
-    case 'complex': f = num('minRounds', 'Start rounds') + num('maxRounds', 'Max rounds (then go up a bell)') + bellSel() + progToggle(x, b); break;
+    case 'complex': f = num('minRounds', 'Start rounds') + num('maxRounds', 'Max rounds (then go up a bell)') + bellSel() + pairFields(x, b) + progToggle(x, b); break;
     case 'cardio': f = num('minutes', 'Target minutes', 5)
       + `<div class="lbl">Types (comma separated)</div><input class="txt" data-bind="${b('modes')}" data-type="list" value="${esc((x.modes || []).join(', '))}">`; break;
     case 'checklist': f = `<div class="lbl">Items (one per line)</div><textarea class="note tall" data-bind="${b('items')}" data-type="lines">${esc((x.items || []).join('\n'))}</textarea>`; break;
@@ -822,7 +842,7 @@ function closeTimer() {
 // ---------------------------------------------------------------- actions
 /** Manual change of bell/band/level on an auto exercise: snap to the nearest ladder step. */
 function setGoal(ex, e, wanted) {
-  const lad = ladder(ex, S.settings); const i = findStep(lad, wanted);
+  const lad = ladder(ex, S.settings); const i = findStep(lad, wanted, ex);
   applyGoal(ex, e, i >= 0 ? lad[i] : wanted); e.reason = 'manual';
 }
 function entryOf(d) { const s = findSession(d.s); return { s, e: s?.entries[d.ex], ex: exById(d.ex) }; }
@@ -843,7 +863,9 @@ const actions = {
   check(d) { const { s, e } = entryOf(d); e.checked[d.i] = !e.checked[d.i]; saveSession(s); render(); },
   bell(d) {
     const { s, e, ex } = entryOf(d); const kg = Number(d.kg);
-    if (isAuto(ex)) setGoal(ex, e, { ...entryGoal(ex, e), bell: kg }); else e.bell = kg;
+    const pair = d.pair ? { pair: true } : {};
+    if (isAuto(ex)) { const { pair: was, ...g } = entryGoal(ex, e); setGoal(ex, e, { ...g, bell: kg, ...pair }); }
+    else { e.bell = kg; if (d.pair) e.pair = true; else delete e.pair; e.name = exName(ex, e); }
     saveSession(s); render();
   },
   band(d) { const { s, e, ex } = entryOf(d); setGoal(ex, e, { ...entryGoal(ex, e), band: Number(d.i) }); saveSession(s); render(); },
@@ -936,7 +958,12 @@ const actions = {
   'bell-del'(d) {
     if (S.settings.bells.length <= 1) return;
     if (!confirm(`Remove the ${d.kg}kg bell?`)) return;
-    S.settings.bells = S.settings.bells.filter((b) => b !== Number(d.kg)); saveSettings(); render();
+    S.settings.bells = S.settings.bells.filter((b) => b !== Number(d.kg));
+    S.settings.pairs = (S.settings.pairs || []).filter((b) => b !== Number(d.kg)); saveSettings(); render();
+  },
+  'pair-toggle'(d) {
+    const kg = Number(d.kg), had = (S.settings.pairs || []).includes(kg);
+    S.settings.pairs = had ? S.settings.pairs.filter((b) => b !== kg) : [...(S.settings.pairs || []), kg]; saveSettings(); render();
   },
   testsound() { unlockAudio(); sounds.test(); },
   async export() {

@@ -47,6 +47,13 @@ export async function loadAll() {
     if (e.id === 'negs' && e.note === '5 sec lowering') delete e.note; // tempo is now part of the target
     await put('exercises', e);
   }
+  // Upgrade exercises saved before pairs of bells: add the default switch and names.
+  for (const e of ex) {
+    const d = defaults[e.id];
+    if (!e.prog || e.prog.pairs !== undefined || d?.prog?.pairs === undefined) continue;
+    e.prog.pairs = d.prog.pairs; e.pairName ??= d.pairName; e.pairNote ??= d.pairNote;
+    await put('exercises', e);
+  }
   return { settings, exercises: ex, sessions, retests };
 }
 
